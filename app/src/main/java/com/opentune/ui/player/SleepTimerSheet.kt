@@ -1,8 +1,5 @@
 package com.opentune.ui.player
 
-import com.opentune.ui.theme.AppShapes
-
-import com.opentune.ui.theme.tabular
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,9 +27,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.opentune.ui.theme.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,9 +63,6 @@ import com.opentune.ui.components.SheetTone
 import com.opentune.ui.components.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 private val MINUTES = listOf(15, 30, 45, 60, 90)
 
@@ -82,10 +79,8 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
     FloatingCard(
         onDismiss = onDismiss,
         title = "Sleep timer",
-        icon = ImageVector.vectorResource(AppIcons.Bedtime),
+        icon = Icons.Rounded.Bedtime,
         subtitle = label ?: "Pick when the music stops",
-        expandable = true,
-        fullFraction = 1f,
     ) {
         val ui by AppSettings.ui.collectAsState()
         val still = ui.reduceAnimation
@@ -114,7 +109,7 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
 
         val playback by AppSettings.playback.collectAsState()
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(AppShapes.medium).clickable {
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).clickable {
                 haptics.tick()
                 AppSettings.updatePlayback { it.copy(sleepWindDown = !it.sleepWindDown) }
             }.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -149,7 +144,7 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
                                 Text("$minutes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                                 Text("min", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
-                                Icon(ImageVector.vectorResource(AppIcons.MusicNote), null, Modifier.size(26.dp))
+                                Icon(Icons.Rounded.MusicNote, null, Modifier.size(26.dp))
                                 Spacer(Modifier.height(4.dp))
                                 Text("End of song", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                             }
@@ -169,7 +164,6 @@ private fun Running(state: SleepTimer.State, still: Boolean, onAdd: () -> Unit, 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state) {
         while (state is SleepTimer.State.At) {
-            com.opentune.playback.AppOnScreen.awaitShown()
             now = System.currentTimeMillis()
             delay(250)
         }
@@ -179,9 +173,9 @@ private fun Running(state: SleepTimer.State, still: Boolean, onAdd: () -> Unit, 
     val fraction by animateFloatAsState(target, if (still) snap() else spring(stiffness = 120f), label = "left")
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(AppShapes.large)
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(24.dp))
             .background(scheme.primary.copy(alpha = 0.14f))
-            .border(1.dp, scheme.primary.copy(alpha = 0.35f), AppShapes.large)
+            .border(1.dp, scheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -199,11 +193,11 @@ private fun Running(state: SleepTimer.State, still: Boolean, onAdd: () -> Unit, 
                 val left = ((at.endsAtMs - now) / 1000).coerceAtLeast(0)
                 Text(
                     if (left >= 3600) "%d:%02d".format(left / 3600, left / 60 % 60) else "%d:%02d".format(left / 60, left % 60),
-                    style = MaterialTheme.typography.titleMedium.tabular,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
             } else {
-                Icon(ImageVector.vectorResource(AppIcons.MusicNote), null, Modifier.size(26.dp), tint = ink)
+                Icon(Icons.Rounded.MusicNote, null, Modifier.size(26.dp), tint = ink)
             }
         }
         Spacer(Modifier.width(14.dp))
@@ -235,7 +229,7 @@ private fun Tile(index: Int, still: Boolean, lit: Boolean, modifier: Modifier, o
         appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f))
     }
     val scheme = MaterialTheme.colorScheme
-    val shape = AppShapes.large
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
             .aspectRatio(1.05f)

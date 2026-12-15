@@ -6,12 +6,11 @@ on:
   push:
     branches: [main]
     paths: ["web/**", "site/**", "usage-api/dashboard/**", ".github/workflows/pages.yml", "scripts/prepare-usage-assets.py", "scripts/check-published-usage.py"]
-  # After every release, and after its desktop downloads are attached (an Electron desktop run that
-  # Release started; its runs for plain pushes attach nothing), so the download
+  # After every release, and after its desktop downloads are attached, so the download
   # buttons name the new build without the page being edited. A release made by the Release workflow's own token doesn't
   # send a release event, hence workflow_run as well.
   workflow_run:
-    workflows: ["Release", "iOS", "Electron desktop"]
+    workflows: ["Release", "iOS", "Desktop release"]
     types: [completed]
   release:
     types: [published]
@@ -34,7 +33,6 @@ jobs:
       (github.event_name != 'workflow_run' ||
         (github.event.workflow_run.head_branch == 'main' &&
          github.event.workflow_run.conclusion == 'success' &&
-         (github.event.workflow_run.name != 'Electron desktop' || github.event.workflow_run.event == 'workflow_run') &&
          !contains(github.event.workflow_run.head_commit.message, '[skip deploy]'))) }}
     runs-on: ubuntu-latest
     environment:
@@ -53,10 +51,8 @@ jobs:
       - name: Browser player and companion extensions
         working-directory: web
         env:
-          # The app's own Discord application (a repository variable); see web/extension/lib/discord.ts.
+          # OpenTune's own Discord application (a repository variable); see web/extension/lib/discord.ts.
           DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID || secrets.DISCORD_APP_ID }}
-          # The desktop app's Electron binary isn't needed for the site.
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @opentune/extension icons
@@ -94,10 +90,10 @@ jobs:
           fi
           base="https://justshivv.github.io/Opentune"
           jq --arg base "$base" '
-            (.assets | map(select(.name == "NepTune-iOS.ipa")) + map(select(.name == "OpenTune-iOS.ipa")) | first) as $ipa
+            (.assets | map(select(.name == "OpenTune-iOS.ipa")) | first) as $ipa
             | if $ipa == null then empty else
             {
-              name: "NepTune",
+              name: "OpenTune",
               identifier: "io.github.justshivv.opentune",
               subtitle: "A free music player",
               sourceURL: ($base + "/ios/source.json"),
@@ -105,7 +101,7 @@ jobs:
               iconURL: ($base + "/ios/icon.png"),
               tintColor: "FF8A65",
               apps: [{
-                name: "NepTune",
+                name: "OpenTune",
                 bundleIdentifier: "com.opentune.ios",
                 developerName: "justshivv",
                 subtitle: "Every song. No ads. No account.",
@@ -131,10 +127,6 @@ jobs:
         run: python scripts/check-social-preview.py
       - name: Version dashboard assets
         run: python scripts/prepare-usage-assets.py
-      # Each page links its stylesheet and scripts by content hash, so a browser never
-      # draws a new page with an old cached stylesheet.
-      - name: Version website assets
-        run: python scripts/stamp-site-assets.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

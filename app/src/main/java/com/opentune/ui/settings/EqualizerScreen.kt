@@ -1,8 +1,5 @@
 package com.opentune.ui.settings
 
-import com.opentune.ui.theme.AppShapes
-
-import com.opentune.ui.theme.tabular
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -33,11 +30,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.FilterChip
-import com.opentune.ui.theme.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,9 +86,6 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 private const val MAX_DB = 12f
 /** The graph's frequency span, on a log axis. */
@@ -121,24 +121,14 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                     eq.enabled,
                     { v -> AppSettings.updateEqualizer { it.copy(enabled = v) } },
                     summary = "Boosts are balanced with automatic headroom, so they don't distort",
-                    icon = ImageVector.vectorResource(AppIcons.Equalizer),
-                )
-                // The output media is routed to, kept up as the route changes.
-                val output = com.opentune.playback.OutputEqualizer.output.collectAsState().value?.name
-                ToggleRow(
-                    "Each output its own",
-                    eq.perOutput,
-                    { v -> AppSettings.updateEqualizer { it.copy(perOutput = v, outputs = if (v) it.outputs else emptyMap()) } },
-                    summary = if (eq.perOutput && output != null) com.opentune.i18n.Tr.f("Now set for {0}. Headphones, each Bluetooth device, USB and the speaker keep their own settings", output)
-                        else "Headphones, each Bluetooth device, USB and the speaker keep their own settings",
-                    icon = com.opentune.ui.player.PlayerIcons.Headphones,
+                    icon = Icons.Rounded.Equalizer,
                 )
             }
         }
         item {
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
-                    .clip(AppShapes.extraLarge)
+                    .clip(RoundedCornerShape(28.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(top = 16.dp, bottom = 8.dp),
             ) {
@@ -154,7 +144,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                     }
                     if (eq.bands.any { it != 0f } || eq.bassDb != 0f || eq.trebleDb != 0f || eq.preampDb != 0f) {
                         TextButton(onClick = { AppSettings.updateEqualizer { it.copy(bands = List(EQ_BANDS_HZ.size) { 0f }, bassDb = 0f, trebleDb = 0f, preampDb = 0f) } }) {
-                            Icon(ImageVector.vectorResource(AppIcons.RestartAlt), null, Modifier.size(18.dp))
+                            Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Reset")
                         }
@@ -168,7 +158,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 ) {
                     shown.forEachIndexed { i, gain ->
                         Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(formatDb(eq.bands[i]), style = MaterialTheme.typography.labelSmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatDb(eq.bands[i]), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Fader(
                                 value = gain,
                                 enabled = eq.enabled,
@@ -201,12 +191,12 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 NavRow(
                     hp?.name ?: "Correct for your headphones",
                     { picking = true },
-                    summary = hp?.let { com.opentune.i18n.Tr.f("AutoEq correction measured by {0} · {1} filters, {2} preamp", it.source, it.filters.size, formatDb(it.preampDb)) }
+                    summary = hp?.let { "AutoEq correction measured by ${it.source} · ${it.filters.size} filters, ${formatDb(it.preampDb)} preamp" }
                         ?: "Pick your model from AutoEq's thousands of measurements",
                     icon = com.opentune.ui.player.PlayerIcons.Headphones,
                 )
                 if (hp != null) {
-                    SettingRow("Turn off headphone correction", icon = ImageVector.vectorResource(AppIcons.Close), onClick = { AppSettings.updateEqualizer { it.copy(headphone = null) } })
+                    SettingRow("Turn off headphone correction", icon = Icons.Rounded.Close, onClick = { AppSettings.updateEqualizer { it.copy(headphone = null) } })
                 }
             }
         }
@@ -224,7 +214,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                         },
                         summary = if (effectsOn) "The equalizer that came with your phone, on top of this one"
                         else "The equalizer that came with your phone. Opening it turns on System audio effects",
-                        icon = ImageVector.vectorResource(AppIcons.PhoneAndroid),
+                        icon = Icons.Rounded.PhoneAndroid,
                     )
                 }
             }
@@ -339,9 +329,9 @@ private fun PresetCard(p: EqPreset, selected: Boolean, onClick: () -> Unit) {
     val glow by animateFloatAsState(if (selected) 1f else 0f, tween(260), label = "presetSelected")
     val stages = remember(p) { DspParams(equalizer = EqualizerSettings(enabled = true, bands = p.bands)).stages(48_000).map { it() } }
     Column(
-        Modifier.width(150.dp).clip(AppShapes.large)
+        Modifier.width(150.dp).clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainerHigh)
-            .border(BorderStroke((1 + glow).dp, scheme.primary.copy(alpha = 0.15f + 0.75f * glow)), AppShapes.large)
+            .border(BorderStroke((1 + glow).dp, scheme.primary.copy(alpha = 0.15f + 0.75f * glow)), RoundedCornerShape(20.dp))
             .clickable { haptics.tick(); onClick() }
             .padding(12.dp),
     ) {

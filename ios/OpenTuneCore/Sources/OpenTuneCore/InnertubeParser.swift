@@ -10,14 +10,13 @@ public enum InnertubeParser {
 
     // MARK: Search
 
-    /** Search results; music videos are left out unless [keepVideos] (a Videos-filtered search). */
-    public static func parseSearch(_ response: JSON, keepVideos: Bool = false) -> [SearchResult] {
+    public static func parseSearch(_ response: JSON) -> [SearchResult] {
         var seen = Set<String>()
         var out: [SearchResult] = []
         let cards = response.collect("musicCardShelfRenderer")
         for card in cards {
             if let song = cardShelfSong(card) {
-                if keepVideos || !song.isVideo, seen.insert("v:\(song.videoId)").inserted { out.append(.topTrack(song)) }
+                if !song.isVideo, seen.insert("v:\(song.videoId)").inserted { out.append(.topTrack(song)) }
             } else if let item = cardShelfBrowse(card) {
                 if seen.insert("b:\(item.browseId)").inserted { out.append(.browse(item)) }
             }
@@ -35,7 +34,7 @@ public enum InnertubeParser {
             if let item = browseItem(row) {
                 if seen.insert("b:\(item.browseId)").inserted { out.append(.browse(item)) }
             } else if let song = responsiveListItem(row, fallback: rowVideoId(row).flatMap { cardCredit[$0] } ?? Credits()) {
-                if keepVideos || !song.isVideo, seen.insert("v:\(song.videoId)").inserted { out.append(.track(song)) }
+                if !song.isVideo, seen.insert("v:\(song.videoId)").inserted { out.append(.track(song)) }
             }
         }
         return out

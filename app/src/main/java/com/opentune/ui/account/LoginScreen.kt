@@ -3,6 +3,7 @@ package com.opentune.ui.account
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,23 +30,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.opentune.data.account.AccountStore
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayCircle
 
 private const val MUSIC = "https://music.youtube.com"
 private const val DESTROY_AFTER_MS = 1_500L
 private const val SIGN_IN_URL =
     "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=" +
-            "https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
-
-/** The page's address as it is shown under the service's name: the host and the path, without the scheme or the query. */
-internal fun addressLabel(url: String?): String? {
-    val uri = url?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() } ?: return null
-    val host = uri.host ?: return null
-    val path = uri.path?.takeIf { it.isNotBlank() && it != "/" } ?: ""
-    return host + path
-}
+        "https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 
 /**
  * Google's own sign-in page in a WebView. Once it lands back on YouTube
@@ -56,8 +48,6 @@ internal fun addressLabel(url: String?): String? {
 @Composable
 fun LoginScreen(onDone: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
-    var pageAddress by remember { mutableStateOf<String?>(null) }
-    var pageColor by remember { mutableStateOf<androidx.compose.ui.graphics.Color?>(null) }
     var finished by remember { mutableStateOf(false) }
     // Set once the screen has gone: a page that finishes loading after that is ignored.
     val gone = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -80,16 +70,13 @@ fun LoginScreen(onDone: () -> Unit) {
     SignInPage(
         service = "YouTube Music",
         brand = YouTubeMusicRed,
-        icon = ImageVector.vectorResource(AppIcons.PlayCircle),
-        logo = com.opentune.R.drawable.ic_youtube_music,
-        url = pageAddress,
-        pageColor = pageColor,
+        icon = Icons.Rounded.PlayCircle,
         gives = "Your playlists, liked songs, history and recommendations",
         loading = loading,
         onBack = leave,
         unavailable = if (unavailable) {
             "Sign-in needs Android System WebView, which isn't working on this device. Update or turn it on in the " +
-                    "Play Store, or sign in on your phone and use Link a device to sign this one in."
+                "Play Store, or sign in on your phone and use Link a device to sign this one in."
         } else null,
     ) { webModifier ->
         AndroidView(
@@ -104,9 +91,6 @@ fun LoginScreen(onDone: () -> Unit) {
                     loading = false
                 }.getOrNull() ?: return@AndroidView android.view.View(context)
                 view.apply {
-                    // Invisible until its first page starts: a new WebView paints one frame
-                    // at the wrong place, over the header, before it settles into its box.
-                    visibility = android.view.View.INVISIBLE
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -138,36 +122,35 @@ fun LoginScreen(onDone: () -> Unit) {
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                            if (!gone.get()) { loading = true; pageAddress = addressLabel(url); view.visibility = android.view.View.VISIBLE }
+                            if (!gone.get()) loading = true
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
                             if (gone.get()) return
                             loading = false
-                            view.visibility = android.view.View.VISIBLE
-                            pageAddress = addressLabel(url)
-                            view.probePageColor { pageColor = it }
                             check(view, url)
                             for (wait in listOf(1_000L, 2_500L, 5_000L)) main.postDelayed({ if (!gone.get()) check(view, view.url) }, wait)
                         }
 
                         // YouTube's pages change address without loading a new page.
                         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                            if (!gone.get()) { pageAddress = addressLabel(url); view.probePageColor { pageColor = it }; check(view, url) }
+                            if (!gone.get()) check(view, url)
+                        }
+
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                            android.util.Log.w("LoginScreen", "WebView render process gone (didCrash=${runCatching { detail.didCrash() }.getOrNull()})")
+                            web.set(null)
+                            (view.parent as? android.view.ViewGroup)?.removeView(view)
+                            runCatching { view.destroy() }
+                            if (!gone.get()) {
+                                loading = false
+                                unavailable = true
+                            }
+                            return true
                         }
                     }
+                    loadUrl(SIGN_IN_URL)
                     web.set(this)
-                    // A fresh start every time: the web view still held the last account's Google
-                    // session, so Google sent the page straight back signed in as that account and it
-                    // was taken again, with no way to pick another. The accounts already added keep
-                    // their own sessions in AccountStore, so nothing is signed out; Spotify's sign-in,
-                    // in the same cookie store, is put back.
-                    com.opentune.ui.spotify.SpotifyConnection.keepingSpotify { done ->
-                        CookieManager.getInstance().removeAllCookies { removed ->
-                            done.onReceiveValue(removed)
-                            main.post { if (!gone.get()) loadUrl(SIGN_IN_URL) }
-                        }
-                    }
                 }
             },
             // Taken down only once it's off the screen: destroying it while still attached,

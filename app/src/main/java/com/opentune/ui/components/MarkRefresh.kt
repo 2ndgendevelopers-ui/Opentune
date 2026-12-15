@@ -62,24 +62,12 @@ fun MarkRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    /**
-     * What the page paints behind itself (a washed page's colours): it stays put as the page
-     * comes down, so the room the pull opens above the page shows the page's own backdrop
-     * running on up under the status bar, not a plain band.
-     */
-    backdrop: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val state = rememberPullToRefreshState()
     val still = AppSettings.ui.collectAsState().value.reduceAnimation
     val haptics = rememberHaptics()
-    // Only a refresh the person pulled for shows the mark and holds the page down for it. One the
-    // page starts on its own (coming back to it, say) loads quietly underneath: shown, the mark
-    // slid in over whatever was at the top of the page without the page moving to make room.
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(isRefreshing) { if (!isRefreshing) pulled = false }
-    val showing = isRefreshing && pulled
-    val loading by androidx.compose.runtime.rememberUpdatedState(showing)
+    val loading by androidx.compose.runtime.rememberUpdatedState(isRefreshing)
     // A tick as the pull passes the line (not as the indicator settles while loading).
     LaunchedEffect(state) {
         snapshotFlow { state.distanceFraction >= 1f }.distinctUntilChanged().collect { past ->
@@ -90,7 +78,7 @@ fun MarkRefreshBox(
     // back up, so the mark doesn't sit over the content scrolling under it.
     var tucked by remember { mutableStateOf(false) }
     val tuck by androidx.compose.animation.core.animateFloatAsState(if (tucked) 1f else 0f, tween(220), label = "tuck")
-    LaunchedEffect(showing) { if (!showing) tucked = false }
+    LaunchedEffect(isRefreshing) { if (!isRefreshing) tucked = false }
     val watchScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -100,13 +88,12 @@ fun MarkRefreshBox(
         }
     }
     PullToRefreshBox(
-        isRefreshing = showing,
-        onRefresh = { pulled = true; haptics.press(); onRefresh() },
+        isRefreshing = isRefreshing,
+        onRefresh = { haptics.press(); onRefresh() },
         state = state,
         modifier = modifier,
-        indicator = { MarkIndicator(state, showing, still, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = 1f - tuck }) },
+        indicator = { MarkIndicator(state, isRefreshing, still, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = 1f - tuck }) },
     ) {
-        backdrop?.invoke(this)
         // The page follows the pull, slowing as it goes, and holds a little down while loading.
         Box(
             Modifier
@@ -139,10 +126,10 @@ private fun MarkIndicator(state: PullToRefreshState, refreshing: Boolean, still:
             }
         }
     }
-    // Read while drawing, so the sway redraws the mark without composing it on each frame.
-    val swayClock = if (refreshing && !still) {
-        rememberInfiniteTransition(label = "refresh").animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing), RepeatMode.Restart), label = "sway")
-    } else null
+    val t = if (refreshing && !still) {
+        val v by rememberInfiniteTransition(label = "refresh").animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing), RepeatMode.Restart), label = "sway")
+        v
+    } else 0f
     Canvas(
         modifier
             .windowInsetsPadding(WindowInsets.statusBars)
@@ -164,7 +151,6 @@ private fun MarkIndicator(state: PullToRefreshState, refreshing: Boolean, still:
         val s = minOf(size.width / mw, size.height / mh)
         val ox = (size.width - mw * s) / 2f - MARK_LEFT * s
         val oy = (size.height - mh * s) / 2f - MARK_TOP * s
-        val t = swayClock?.value ?: 0f
         val fill = if (refreshing) 1f else state.distanceFraction.coerceIn(0f, 1f)
         // While loading, it sways as a wave runs through it.
         val sway = if (refreshing && !still) 1f + 0.12f * sin(2f * PI.toFloat() * t) else 1f

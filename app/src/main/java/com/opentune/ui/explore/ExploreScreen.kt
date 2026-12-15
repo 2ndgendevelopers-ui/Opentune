@@ -1,7 +1,5 @@
 package com.opentune.ui.explore
 
-import com.opentune.ui.theme.AppShapes
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -14,6 +12,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.opentune.data.ExploreFeed
 import androidx.compose.runtime.getValue
@@ -32,9 +31,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -77,9 +78,6 @@ import com.opentune.ui.components.pressable
 import kotlinx.coroutines.sync.withPermit
 import com.opentune.ui.rememberLoader
 import kotlin.math.absoluteValue
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /**
  * Explore as a board, Pinterest-style: artist pills to jump straight to an
@@ -124,14 +122,7 @@ internal fun ExploreBoard(
     header: (@Composable () -> Unit)? = { PageHeader("Explore") },
 ) {
     val tiles = remember(canvas, filter) { canvas?.tiles?.filter { filter == null || it.kind.name == filter }.orEmpty() }
-    // Back to the top when its button is tapped again: Explore's own tab, or Search, where it lives without a header.
-    val grid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
-    LaunchedEffect(grid, header == null) {
-        val route = if (header == null) com.opentune.ui.search.SEARCH_TAB_ROUTE else "explore"
-        com.opentune.ui.TabEvents.reselected.collect { if (it == route) grid.animateScrollToItem(0) }
-    }
     LazyVerticalStaggeredGrid(
-        state = grid,
         columns = TileColumns,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -142,11 +133,11 @@ internal fun ExploreBoard(
         if (canvas == null) {
             item(span = StaggeredGridItemSpan.FullLine, key = "pillsLoading") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
-                    repeat(4) { Placeholder(Modifier.width(110.dp).height(44.dp), CircleShape) }
+                    repeat(4) { Placeholder(Modifier.width(110.dp).height(44.dp), RoundedCornerShape(22.dp)) }
                 }
             }
             items(10, key = { "ph$it" }) { i ->
-                Placeholder(Modifier.fillMaxWidth().height(tileHeights[i % tileHeights.size]), AppShapes.large)
+                Placeholder(Modifier.fillMaxWidth().height(tileHeights[i % tileHeights.size]), RoundedCornerShape(22.dp))
             }
             return@LazyVerticalStaggeredGrid
         }
@@ -175,7 +166,7 @@ internal fun ExploreBoard(
         }
         if (tiles.isEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
-                MessageState(ImageVector.vectorResource(AppIcons.Explore), "Nothing to explore", message = "YouTube Music didn't send anything for this.")
+                MessageState(Icons.Filled.Explore, "Nothing to explore", message = "YouTube Music didn't send anything for this.")
             }
         }
         items(tiles, key = { it.key }) { tile ->
@@ -210,7 +201,7 @@ private fun ArtistPill(artist: ExploreFeed.Artist, onClick: () -> Unit) {
     Row(
         Modifier
             .height(46.dp)
-            .pressable(onClick, shape = RoundedCornerShape(23.dp))
+            .pressable(onClick)
             .clip(RoundedCornerShape(23.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(start = 5.dp, end = 16.dp),
@@ -227,7 +218,7 @@ private fun ArtistPill(artist: ExploreFeed.Artist, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             if (artist.thumbnailUrl != null) {
-                Artwork(artist.thumbnailUrl.artworkAt(120), Modifier.matchParentSize(), CircleShape, placeholder = ImageVector.vectorResource(AppIcons.Person))
+                Artwork(artist.thumbnailUrl.artworkAt(120), Modifier.matchParentSize(), CircleShape, placeholder = Icons.Filled.Person)
             }
         }
         Text(
@@ -243,14 +234,10 @@ private fun ArtistPill(artist: ExploreFeed.Artist, onClick: () -> Unit) {
 
 @Composable
 private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    // The Material look: the picked filter a filled tonal pill (secondary container).
-    val expressive = com.opentune.ui.theme.expressiveLook()
-    val on = if (expressive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.onSurface
-    val onInk = if (expressive) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.surface
-    val bg by animateColorAsState(if (selected) on else MaterialTheme.colorScheme.surfaceContainer, label = "pillBg")
-    val fg by animateColorAsState(if (selected) onInk else MaterialTheme.colorScheme.onSurface, label = "pillFg")
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer, label = "pillBg")
+    val fg by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface, label = "pillFg")
     Box(
-        Modifier.height(36.dp).clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = fg)
@@ -264,12 +251,12 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun BoardCard(tile: ExploreFeed.Tile.Item, onClick: () -> Unit) {
     val item = tile.item
-    Column(Modifier.fillMaxWidth().pressable(onClick, shape = AppShapes.large)) {
+    Column(Modifier.fillMaxWidth().pressable(onClick, pressedScale = 0.97f)) {
         Box {
             Artwork(
                 item.thumbnailUrl.artworkAt(CARD_ART_PX),
                 Modifier.fillMaxWidth().aspectRatio(aspectFor(tile.key)),
-                AppShapes.large,
+                RoundedCornerShape(22.dp),
             )
             Text(
                 tile.kind.label.removeSuffix("s"),
@@ -279,7 +266,7 @@ private fun BoardCard(tile: ExploreFeed.Tile.Item, onClick: () -> Unit) {
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
-                    .clip(AppShapes.small)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color.Black.copy(alpha = 0.45f))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
@@ -343,8 +330,8 @@ private fun MoodTile(mood: MoodGenre, height: androidx.compose.ui.unit.Dp = 104.
         Modifier
             .fillMaxWidth()
             .height(height)
-            .pressable(onClick, shape = AppShapes.large)
-            .clip(AppShapes.large)
+            .pressable(onClick, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(22.dp))
             .background(colour),
     ) {
         AnimatedVisibility(cover != null, enter = fadeIn(tween(500)), modifier = Modifier.matchParentSize()) {
@@ -388,11 +375,6 @@ fun MoodScreen(
                 ErrorState(s.message, onRetry = { loader.reload() })
             }
             is UiState.Success -> LazyColumn(contentPadding = contentPadding) {
-                // A page YouTube Music sends with nothing on it says so, rather than staying blank.
-                if (s.data.isEmpty()) item {
-                    MessageState(ImageVector.vectorResource(AppIcons.Explore), "Nothing here yet", Modifier.padding(top = 32.dp),
-                        message = "YouTube Music didn't send anything for this.")
-                }
                 items(s.data) { HomeShelfView(it, onItemClick) }
             }
         }

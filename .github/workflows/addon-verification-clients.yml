@@ -10,27 +10,18 @@ concurrency:
   group: addon-verification-clients-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  tdlib:
-    uses: ./.github/workflows/tdlib.yml
-
   android:
-    needs: tdlib
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      # TDLib, built from pinned sources and cached (tdlib.yml); the phone APK won't build without it.
-      - uses: actions/download-artifact@v4
-        with:
-          name: tdlib-android
-          path: third_party/tdlib/out
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare official signed preview
         env:
@@ -47,7 +38,7 @@ jobs:
           OPENTUNE_KEYSTORE_PASSWORD: ${{ secrets.OPENTUNE_KEYSTORE_PASSWORD }}
           OPENTUNE_KEY_ALIAS: ${{ secrets.OPENTUNE_KEY_ALIAS }}
           OPENTUNE_KEY_PASSWORD: ${{ secrets.OPENTUNE_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: OpenTune-verified-source-signed
@@ -70,9 +61,6 @@ jobs:
           package_json_file: web/package.json
       - run: pnpm install --frozen-lockfile
         working-directory: web
-        env:
-          # The desktop app's Electron binary isn't needed here.
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: pnpm typecheck && pnpm test
         working-directory: web
       - run: pnpm --filter @opentune/extension icons && pnpm build:site

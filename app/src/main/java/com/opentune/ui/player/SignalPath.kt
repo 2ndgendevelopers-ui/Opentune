@@ -1,7 +1,5 @@
 package com.opentune.ui.player
 
-import com.opentune.ui.theme.AppShapes
-
 import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,10 +13,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
-import com.opentune.ui.theme.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,15 +59,12 @@ import com.opentune.data.NerdStats
 import com.opentune.data.settings.AppSettings
 import com.opentune.playback.AudioFormatInfo
 import com.opentune.playback.BitPerfectUsb
-import com.opentune.ui.components.FloatingCard
+import com.opentune.ui.components.FloatingDialog
 import com.opentune.ui.components.SheetButton
-import com.opentune.ui.components.SheetTone
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /**
  * Every stage the sound passes through, from the stream to the speaker, as
@@ -84,9 +87,6 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
     val sound by AppSettings.sound.collectAsState()
     val pb by AppSettings.playback.collectAsState()
     val source by NerdStats.playbackSource.collectAsState()
-    val addons by com.opentune.data.addons.AddonStore.addons.collectAsState()
-    // The names the playing source may be badged for: only AerTune itself, proven by its origin.
-    val officialNames = remember(addons) { addons.filter { com.opentune.data.addons.FirstPartyAddonAuth.isAerTune(it.base) }.map { it.manifest.name }.toSet() }
     val lossless by NerdStats.externalSource.collectAsState()
     val gain by NerdStats.loudnessGainDb.collectAsState()
     val speakerHold by NerdStats.loudnessOffOnSpeaker.collectAsState()
@@ -103,8 +103,7 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
     val bits = format?.bitDepth ?: source?.bits
     val rate = format?.sampleRateHz ?: source?.sampleRate
     val channels = format?.channels
-    val measured by com.opentune.playback.MeasuredBitrate.kbps.collectAsState()
-    val kbps = com.opentune.playback.bestKbps(format, measured, source?.kbps)
+    val kbps = format?.bitrateKbps ?: source?.kbps
     val pcmKbps = if (isLossless && bits != null && rate != null && channels != null) bits.toLong() * rate * channels / 1000 else null
     val trackRate = pipe.outputSampleRateHz ?: rate
     val resampled = trackRate != null && mixerRate != null && trackRate != mixerRate
@@ -121,7 +120,7 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
 
     val stages = listOf(
         Stage(
-            ImageVector.vectorResource(AppIcons.Description), "Track info",
+            Icons.Rounded.Description, "Track info",
             emptyList(),
             content = {
                 TrackInfo(
@@ -130,24 +129,23 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
                         codec,
                         if (isLossless) bits?.let { "$it-bit" } else null,
                         rate?.let(::khz),
-                        kbps?.takeIf { it > 0 }?.let { com.opentune.i18n.Tr.f("{0} kbps", it) },
+                        kbps?.takeIf { it > 0 }?.let { "$it kbps" },
                         channels?.let(::channelLabel),
                     ),
                     pcmKbps = pcmKbps,
                     picked = source?.selectionDetail,
-                    officialNames = officialNames,
                 )
             },
         ),
         Stage(
-            ImageVector.vectorResource(AppIcons.Memory), "Decoder",
+            Icons.Rounded.Memory, "Decoder",
             listOfNotNull(
                 "Decoder Name" to (pipe.decoderName ?: if (pipe.offload) "Hardware offload" else "Starting…"),
                 pipe.decoderOutput?.let { "Format" to it },
             ),
         ),
         Stage(
-            ImageVector.vectorResource(AppIcons.Tune), "Resampler",
+            Icons.Rounded.Tune, "Resampler",
             listOf(
                 "I/O Rate" to (if (trackRate != null) "${khz(trackRate)} → ${khz(mixerRate ?: trackRate)}" else "Unknown"),
                 "Type" to if (resampled) "Android mixer resampler" else "None",
@@ -156,7 +154,7 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
             ),
         ),
         Stage(
-            ImageVector.vectorResource(AppIcons.GraphicEq), "DSP",
+            Icons.Rounded.GraphicEq, "DSP",
             listOfNotNull(
                 "PCM Format" to if (pb.floatOutput) "Float32" else "16-bit PCM",
                 "Effects" to (if (dspStages.isEmpty()) "Bypassed" else dspStages.joinToString(", ")),
@@ -171,47 +169,45 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
                 },
                 "Dither" to if (pb.floatOutput) "Bypassed (float)" else "TPDF, noise shaped",
                 "System effects" to if (pb.systemEffects) "Open" else "Closed",
-                pipe.bufferMs?.let { ms -> "Buffer" to com.opentune.i18n.Tr.f("{0} ms", ms) + (pipe.bufferFrames?.let { com.opentune.i18n.Tr.f(" ({0} frames)", it) } ?: "") },
+                pipe.bufferMs?.let { ms -> "Buffer" to "$ms ms" + (pipe.bufferFrames?.let { " ($it frames)" } ?: "") },
             ),
         ),
         Stage(
-            if (route == OutputRoute.PHONE) ImageVector.vectorResource(AppIcons.Speaker) else route.icon,
+            if (route == OutputRoute.PHONE) Icons.Rounded.Speaker else route.icon,
             "Output",
             listOfNotNull(
                 "Device" to device,
                 "AudioTrack" to listOfNotNull(pipe.outputEncoding ?: if (pb.floatOutput) "Float32" else "16-bit PCM", trackRate?.let(::khz)).joinToString(" / "),
-                mixerRate?.let { "System" to com.opentune.i18n.Tr.f("AudioFlinger mixer, {0}", khz(it)) },
+                mixerRate?.let { "System" to "AudioFlinger mixer, ${khz(it)}" },
                 when (val bp = bitPerfect) {
-                    is BitPerfectUsb.Status.Active -> "Bit-perfect" to com.opentune.i18n.Tr.f("{0}, {1} {2}-bit", bp.device, khz(bp.sampleRate), bp.bits)
-                    is BitPerfectUsb.Status.NoMatch -> "Bit-perfect" to com.opentune.i18n.Tr.f("DAC lacks {0}", khz(bp.sampleRate))
+                    is BitPerfectUsb.Status.Active -> "Bit-perfect" to "${bp.device}, ${khz(bp.sampleRate)} ${bp.bits}-bit"
+                    is BitPerfectUsb.Status.NoMatch -> "Bit-perfect" to "DAC lacks ${khz(bp.sampleRate)}"
                     BitPerfectUsb.Status.NoDac -> "Bit-perfect" to "Waiting for a USB DAC"
                     BitPerfectUsb.Status.Unsupported -> "Bit-perfect" to "Needs Android 14"
                     BitPerfectUsb.Status.Off -> null
                 },
-                if (volume != null && maxVolume != null) "Volume" to com.opentune.i18n.Tr.f("{0} of {1}", volume, maxVolume) else null,
+                if (volume != null && maxVolume != null) "Volume" to "$volume of $maxVolume" else null,
             ),
         ),
     )
 
-    FloatingCard(
-        onDismiss = onDismiss,
-        title = "Audio Pipeline",
-        expandable = true,
-        fullFraction = 1f,
-        fitContent = false,
-        actions = { SheetButton("Done", onClick = onDismiss, modifier = Modifier.weight(1f), tone = SheetTone.Primary, closes = true) },
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(
-                "Live signal path, decoder to output",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 14.dp),
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Timeline(stages)
-        }
-    }
+    FloatingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Audio Pipeline") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Live signal path, decoder to output",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 14.dp),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Timeline(stages)
+            }
+        },
+        confirmButton = { SheetButton("Done", onClick = onDismiss, closes = true) },
+    )
 }
 
 /** One node on the pipeline: an icon, its name, and what the player says about it. */
@@ -254,16 +250,10 @@ internal fun sourceAnswers(detail: String): List<SourceAnswer> = detail.lines().
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picked: String?, officialNames: Set<String> = emptySet()) {
+private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picked: String?) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-        // One badge per surface, at the highest identity mention: the title
-        // when AerTune is the playing source, else its line in the answers.
-        val titleOfficial = source in officialNames
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(source, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-            if (titleOfficial) com.opentune.ui.components.OfficialBadge(Modifier.padding(start = 8.dp))
-        }
+        Text(source, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
         if (specs.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
@@ -275,7 +265,7 @@ private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picke
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurface,
                         modifier = Modifier
-                            .clip(AppShapes.extraSmall)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                             .background(colors.onSurface.copy(alpha = 0.08f))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -283,10 +273,9 @@ private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picke
             }
         }
         if (pcmKbps != null) {
-            Text(com.opentune.i18n.Tr.f("{0} kbps of PCM once decoded", pcmKbps), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text("$pcmKbps kbps of PCM once decoded", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         val answers = picked?.let(::sourceAnswers).orEmpty()
-        val badgeAnswer = if (titleOfficial) -1 else answers.indexOfFirst { it.who != null && it.who in officialNames }
         if (answers.isNotEmpty()) {
             Text(
                 "HOW IT WAS CHOSEN",
@@ -298,12 +287,12 @@ private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picke
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(AppShapes.medium)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                     .background(colors.onSurface.copy(alpha = 0.05f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
             ) {
-                answers.forEachIndexed { index, a ->
+                answers.forEach { a ->
                     Row(verticalAlignment = Alignment.Top) {
                         val dot = when (a.outcome) {
                             SourceAnswer.Outcome.CHOSEN -> Color(0xFF4ADE80)
@@ -312,10 +301,7 @@ private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picke
                         }
                         Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(dot))
                         Column(Modifier.padding(start = 10.dp)) {
-                            if (a.who != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(a.who, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                                if (index == badgeAnswer) com.opentune.ui.components.OfficialBadge(Modifier.padding(start = 8.dp))
-                            }
+                            if (a.who != null) Text(a.who, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                             Text(a.said, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
@@ -325,12 +311,12 @@ private fun TrackInfo(source: String, specs: List<String>, pcmKbps: Long?, picke
     }
 }
 
-private fun khz(hz: Int): String = com.opentune.i18n.Tr.f("{0} kHz", String.format(Locale.ROOT, "%.1f", hz / 1000.0).removeSuffix(".0"))
+private fun khz(hz: Int): String = "${String.format(Locale.ROOT, "%.1f", hz / 1000.0).removeSuffix(".0")} kHz"
 
 private fun channelLabel(n: Int) = when (n) {
     1 -> "Mono"
     2 -> "Stereo"
-    else -> com.opentune.i18n.Tr.f("{0} (Surround)", n)
+    else -> "$n (Surround)"
 }
 
 private val RAIL_WIDTH = 44.dp
@@ -543,17 +529,17 @@ private fun StageRow(stage: Stage, last: Boolean, reportNodeY: (LayoutCoordinate
 }
 
 /** Reports the selected media format; output mixer precision is shown separately. */
-internal fun signalQuality(format: AudioFormatInfo?, source: NerdStats.Source?, measured: Int? = null): String {
+internal fun signalQuality(format: AudioFormatInfo?, source: NerdStats.Source?): String {
     val codec = format?.codec
     val bits = format?.bitDepth ?: source?.bits
     val rate = format?.sampleRateHz ?: source?.sampleRate
-    val kbps = com.opentune.playback.bestKbps(format, measured, source?.kbps)
+    val kbps = format?.bitrateKbps ?: source?.kbps
     return listOfNotNull(
         codec,
         bits?.let { "$it-bit" },
-        rate?.let { com.opentune.i18n.Tr.f("{0} Hz", it) },
-        format?.channels?.let { if (it == 2) "stereo" else com.opentune.i18n.Tr.f("{0} ch", it) },
-        kbps?.let { com.opentune.i18n.Tr.f("{0} kbps", it) },
+        rate?.let { "$it Hz" },
+        format?.channels?.let { if (it == 2) "stereo" else "$it ch" },
+        kbps?.let { "$it kbps" },
         if (codec?.contains("FLAC", true) == true) "lossless" else null,
         if (codec != null && kbps == null) "bitrate not reported" else null,
     ).joinToString(" · ").ifEmpty { "Waiting for the actual stream format" }

@@ -1,8 +1,10 @@
 package com.opentune.data.innertube.potoken
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -76,6 +78,13 @@ class PoTokenWebView private constructor(
         webViewSettings.userAgentString = USER_AGENT
         webViewSettings.blockNetworkLoads = true // the WebView does not need internet access
 
+        // Headless offscreen WebView: avoid GPU surface allocation and keep renderer from being
+        // waived/killed by Android while unattached to a window.
+        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
+
         // so that we can run async functions and get back the result
         webView.addJavascriptInterface(this, JS_INTERFACE)
 
@@ -126,7 +135,7 @@ class PoTokenWebView private constructor(
                 isDead = true
                 // Transient (OOM kill under memory pressure), NOT a BadWebViewException — that
                 // would permanently disable poTokens for the session in PoTokenGenerator.
-                val exception = PoTokenException("WebView render process gone (didCrash=$didCrash)")
+                val exception = RenderProcessGoneException(didCrash, "WebView render process gone (didCrash=$didCrash)")
                 onInitializationErrorCloseAndCancel(exception)
                 popAllPoTokenContinuations().forEach { (_, cont) ->
                     runCatching { cont.resumeWithException(exception) }
@@ -426,12 +435,10 @@ class PoTokenWebView private constructor(
     private fun destroyWebView() {
         // After a render-process crash some WebView methods can throw — never let teardown crash.
         runCatching {
-            webView.clearHistory()
-            webView.clearCache(true)
-
-            webView.loadUrl("about:blank")
-
-            webView.onPause()
+            if (!isDead) {
+                webView.stopLoading()
+                webView.onPause()
+            }
             webView.removeAllViews()
             webView.destroy()
         }.onFailure { TrackLog.w(TAG, "PO-token WebView teardown failed type=${it::class.simpleName ?: "unknown"}") }

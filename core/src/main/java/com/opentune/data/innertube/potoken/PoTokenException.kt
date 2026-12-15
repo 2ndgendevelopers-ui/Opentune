@@ -1,6 +1,8 @@
 package com.opentune.data.innertube.potoken
 
-class PoTokenException(message: String) : Exception(message)
+open class PoTokenException(message: String) : Exception(message)
+
+class RenderProcessGoneException(val didCrash: Boolean?, message: String) : PoTokenException(message)
 
 // to be thrown if the WebView provided by the system is broken
 class BadWebViewException(message: String) : Exception(message)

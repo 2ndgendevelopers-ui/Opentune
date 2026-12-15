@@ -1,0 +1,6 @@
+{
+  "name": "OpenTune",
+  "description": "Free and open-source music player with lyrics, radio, podcasts, and offline listening.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

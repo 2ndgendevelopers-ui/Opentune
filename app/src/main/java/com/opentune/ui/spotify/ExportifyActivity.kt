@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -93,7 +94,7 @@ class ExportifyActivity : ComponentActivity() {
             addView(browser)
         }
         val hint = TextView(this).apply {
-            text = "Sign in with Spotify, then tap Export on a playlist, or Export All. NepTune picks the file up by itself. " +
+            text = "Sign in with Spotify, then tap Export on a playlist, or Export All. OpenTune picks the file up by itself. " +
                 "Use your Spotify email or username: Google sign-in doesn't work inside apps."
             setTextColor(Color.rgb(0xB3, 0xB3, 0xB3))
             textSize = 12f
@@ -191,6 +192,20 @@ class ExportifyActivity : ComponentActivity() {
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
             if (request.isForMainFrame) Log.w(TAG, "page answered ${response.statusCode} at ${request.url.host}")
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.w(TAG, "WebView render process gone (didCrash=${runCatching { detail.didCrash() }.getOrNull()})")
+            if (view == popup) {
+                closePopup()
+                return true
+            }
+            (view.parent as? ViewGroup)?.removeView(view)
+            runCatching { view.destroy() }
+            progress.visibility = View.GONE
+            com.opentune.data.Pills.error("Web view stopped working; try \"Open in browser\" instead", this@ExportifyActivity)
+            finish()
+            return true
         }
     }
 

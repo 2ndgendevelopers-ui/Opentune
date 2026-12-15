@@ -1,7 +1,5 @@
 package com.opentune.ui.components
 
-import com.opentune.ui.theme.AppShapes
-
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -19,9 +17,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.opentune.ui.theme.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -59,9 +61,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /** What a sideways swipe on a song row asks for. */
 enum class SwipeAction { PLAY_NEXT, ADD_TO_QUEUE, REMOVE }
@@ -188,9 +187,9 @@ object QueueNotices {
     fun post(action: SwipeAction, title: String) {
         _messages.tryEmit(
             when (action) {
-                SwipeAction.PLAY_NEXT -> com.opentune.i18n.Tr.f("\"{0}\" plays next", title)
-                SwipeAction.ADD_TO_QUEUE -> com.opentune.i18n.Tr.f("Added \"{0}\" to the queue", title)
-                SwipeAction.REMOVE -> com.opentune.i18n.Tr.f("Removed \"{0}\" from the playlist", title)
+                SwipeAction.PLAY_NEXT -> "\"$title\" plays next"
+                SwipeAction.ADD_TO_QUEUE -> "Added \"$title\" to the queue"
+                SwipeAction.REMOVE -> "Removed \"$title\" from the playlist"
             },
         )
     }
@@ -223,15 +222,13 @@ internal fun SwipeToQueueRow(
      * the playlist, in place of play next and add to queue.
      */
     onRemove: (() -> Unit)? = null,
-    /** The swipe tip is up on this row: it slides a little each way by itself, to show what's under it. */
-    peek: Boolean = false,
     content: @Composable (actions: Modifier) -> Unit,
 ) {
     if (onRemove != null) {
-        SwipeRow(title, onAddToQueue, onRemove, SwipeAction.ADD_TO_QUEUE, SwipeAction.REMOVE, modifier, false, content)
+        SwipeRow(title, onAddToQueue, onRemove, SwipeAction.ADD_TO_QUEUE, SwipeAction.REMOVE, modifier, content)
         return
     }
-    SwipeRow(title, onPlayNext, onAddToQueue, SwipeAction.PLAY_NEXT, SwipeAction.ADD_TO_QUEUE, modifier, peek, content)
+    SwipeRow(title, onPlayNext, onAddToQueue, SwipeAction.PLAY_NEXT, SwipeAction.ADD_TO_QUEUE, modifier, content)
 }
 
 /** The swipe itself: [onForward] toward the end of the line, as [forward]; [onBackward] toward its start, as [backward]. */
@@ -243,7 +240,6 @@ private fun SwipeRow(
     forward: SwipeAction,
     backward: SwipeAction,
     modifier: Modifier,
-    peek: Boolean,
     content: @Composable (actions: Modifier) -> Unit,
 ) {
     // The arithmetic names the two sides PLAY_NEXT and ADD_TO_QUEUE; [shown] says what each does here.
@@ -271,23 +267,8 @@ private fun SwipeRow(
     val vanish = remember { Animatable(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
 
-    // The tip's demonstration: a short way toward the end of the line and back, then toward its start.
-    // Without motion, the tip's words alone. A finger on the row takes it over (settling is cancelled).
-    androidx.compose.runtime.LaunchedEffect(peek, calm) {
-        if (!peek || calm) return@LaunchedEffect
-        kotlinx.coroutines.delay(PEEK_DELAY_MS)
-        settling = launch {
-            val reach = width * PEEK_SHARE * (if (rtl) -1f else 1f)
-            for (to in listOf(reach, 0f, -reach, 0f)) {
-                animate(offset, to, animationSpec = tween(PEEK_LEG_MS)) { v, _ -> offset = v }
-                if (to == 0f) kotlinx.coroutines.delay(PEEK_PAUSE_MS)
-            }
-        }
-    }
-
     fun run(side: SwipeAction) {
         val act = (if (side == SwipeAction.PLAY_NEXT) playNext else addToQueue) ?: return
-        com.opentune.data.tips.Tips.done(com.opentune.data.tips.Tip.SWIPE_ROW)
         act()
         // A removal says so itself, with an Undo on it.
         if (shown(side) != SwipeAction.REMOVE) QueueNotices.post(shown(side), name)
@@ -364,34 +345,28 @@ private fun SwipeRow(
                     armed = false
                     val from = offset
                     settling = scope.launch {
-                        // Picks up the row's own speed where the finger left it, so letting go
-                        // mid-swipe carries on smoothly instead of stopping dead first; critically
-                        // damped, so it settles without crossing the middle (which would flash the
-                        // other action's colour) or having to be stopped there.
+                        // Held on its own side of the middle: an overshoot would
+                        // flash the other action's colour on the way back.
                         animate(
-                            from, 0f, initialVelocity = if (calm) 0f else velocity * SwipeQueue.FOLLOW,
-                            animationSpec = if (calm) tween(140) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                            from, 0f,
+                            animationSpec = if (calm) tween(140) else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
                         ) { value, _ -> offset = if (from > 0f) value.coerceAtLeast(0f) else value.coerceAtMost(0f) }
                     }
                 }
             },
     ) {
-        // Only which side and whether it moves at all are read while composing; how far is read
-        // while drawing, so following the finger or springing back never rebuilds the row.
-        val action by remember { androidx.compose.runtime.derivedStateOf { SwipeQueue.actionFor(offset, rtl) } }
-        val moving by remember { androidx.compose.runtime.derivedStateOf { offset != 0f } }
-        val towardRight by remember { androidx.compose.runtime.derivedStateOf { offset > 0f } }
-        val side = action
-        if (side != null) {
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - vanish.value }) {
-                SwipeReveal(shown(side), { SwipeQueue.progress(offset, width.toFloat()) }, towardRight = towardRight, armed = armed, calm = calm, pop = { pop.value })
+        val action = SwipeQueue.actionFor(offset, rtl)
+        val gone = vanish.value
+        if (action != null) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - gone }) {
+                SwipeReveal(shown(action), SwipeQueue.progress(offset, width.toFloat()), towardRight = offset > 0f, armed = armed, calm = calm, pop = pop.value)
             }
         }
+        val moving = offset != 0f
         Box(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val gone = vanish.value
                     translationX = offset
                     if (gone > 0f) {
                         val scale = SwipeQueue.bubble(gone)
@@ -416,8 +391,7 @@ private fun SwipeRow(
     }
 }
 
-private val RowShape: androidx.compose.foundation.shape.CornerBasedShape
-    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = com.opentune.ui.theme.AppShapes.medium
+private val RowShape = RoundedCornerShape(18.dp)
 
 /** How long a removed row takes to pop. */
 private const val VANISH_MS = 340
@@ -432,11 +406,11 @@ private fun labelOf(action: SwipeAction) = when (action) {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.SwipeReveal(
     action: SwipeAction,
-    progress: () -> Float,
+    progress: Float,
     towardRight: Boolean,
     armed: Boolean,
     calm: Boolean,
-    pop: () -> Float,
+    pop: Float,
 ) {
     val colors = MaterialTheme.colorScheme
     val (container, onContainer) = when (action) {
@@ -445,19 +419,18 @@ private fun androidx.compose.foundation.layout.BoxScope.SwipeReveal(
         SwipeAction.REMOVE -> colors.errorContainer to colors.onErrorContainer
     }
     val icon = when (action) {
-        SwipeAction.PLAY_NEXT -> ImageVector.vectorResource(AppIcons.PlaylistPlay)
-        SwipeAction.ADD_TO_QUEUE -> ImageVector.vectorResource(AppIcons.QueueMusic)
-        SwipeAction.REMOVE -> ImageVector.vectorResource(AppIcons.Delete)
+        SwipeAction.PLAY_NEXT -> Icons.AutoMirrored.Rounded.PlaylistPlay
+        SwipeAction.ADD_TO_QUEUE -> Icons.AutoMirrored.Rounded.QueueMusic
+        SwipeAction.REMOVE -> Icons.Rounded.Delete
     }
     val label = labelOf(action)
     // The icon grows toward the threshold and pops on reaching it; held still with less motion.
-    // Read while drawing, frame by frame, without composing the reveal again.
-    fun scale() = if (calm) 1f else (0.6f + 0.4f * progress()) * pop()
+    val scale = if (calm) 1f else (0.6f + 0.4f * progress) * pop
     Box(
         Modifier
             .matchParentSize()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .graphicsLayer { alpha = (progress() * 2f).coerceAtMost(1f) }
+            .graphicsLayer { alpha = (progress * 2f).coerceAtMost(1f) }
             .clip(RowShape)
             .background(container),
         contentAlignment = if (towardRight) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
@@ -470,7 +443,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SwipeReveal(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val glyph = @Composable {
-                    Icon(icon, null, tint = onContainer, modifier = Modifier.size(26.dp).graphicsLayer { val k = scale(); scaleX = k; scaleY = k })
+                    Icon(icon, null, tint = onContainer, modifier = Modifier.size(26.dp).graphicsLayer { scaleX = scale; scaleY = scale })
                 }
                 val text = @Composable {
                     Text(
@@ -485,9 +458,3 @@ private fun androidx.compose.foundation.layout.BoxScope.SwipeReveal(
         }
     }
 }
-
-/** How far the swipe tip slides its row each way, as a share of the row's width: short of acting. */
-private const val PEEK_SHARE = 0.22f
-private const val PEEK_LEG_MS = 380
-private const val PEEK_PAUSE_MS = 250L
-private const val PEEK_DELAY_MS = 600L

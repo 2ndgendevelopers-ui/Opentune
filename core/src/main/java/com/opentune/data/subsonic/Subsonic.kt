@@ -47,7 +47,7 @@ object Subsonic {
     private const val COVER_PREFIX = "subsonic://cover/"
     private const val TAG = "Subsonic"
     private const val API_VERSION = "1.16.1"
-    private const val CLIENT = "NepTune"
+    private const val CLIENT = "OpenTune"
 
     data class Server(val url: String, val user: String, val token: String, val salt: String, val type: String?)
 
@@ -250,7 +250,7 @@ object Subsonic {
             title = o["title"].string().orEmpty(),
             artist = o["artist"].string().orEmpty(),
             thumbnailUrl = coverRef(o["coverArt"].string()),
-            durationText = seconds?.let { com.opentune.data.model.durationTextOf(it * 1000) },
+            durationText = seconds?.let { "%d:%02d".format(it / 60, it % 60) },
             albumName = o["album"].string(),
         )
     }

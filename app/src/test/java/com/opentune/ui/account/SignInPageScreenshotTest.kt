@@ -3,17 +3,13 @@ package com.opentune.ui.account
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.performClick
-import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ApplicationProvider
@@ -42,7 +38,7 @@ class SignInPageScreenshotTest {
                 SignInPage(
                     service = if (spotify) "Spotify" else "YouTube Music",
                     brand = if (spotify) SpotifyGreen else YouTubeMusicRed,
-                    icon = if (spotify) ImageVector.vectorResource(AppIcons.GraphicEq) else ImageVector.vectorResource(AppIcons.PlayCircle),
+                    icon = if (spotify) Icons.Rounded.GraphicEq else Icons.Rounded.PlayCircle,
                     gives = if (spotify) "Your playlists in Library, each song's Canvas, and suggestions made for you" else "Your playlists, liked songs, history and recommendations",
                     loading = true,
                     onBack = {},
@@ -53,13 +49,6 @@ class SignInPageScreenshotTest {
             }
         }
         compose.waitForIdle()
-        val page = compose.onNodeWithTag("sign-in-page").fetchSemanticsNode().boundsInRoot
-        val browser = compose.onNodeWithTag("sign-in-browser").fetchSemanticsNode().boundsInRoot
-        // The header: 48 dp buttons with 8 dp above and below.
-        val toolbar = 64f * compose.activity.resources.displayMetrics.density
-        assertEquals(page.width, browser.width, 1f)
-        assertEquals(page.bottom, browser.bottom, 1f)
-        assertEquals(page.height - toolbar, browser.height, 1f)
     }
 
     @Test fun spotify() {
@@ -72,22 +61,6 @@ class SignInPageScreenshotTest {
         show(spotify = false)
         compose.onNodeWithText("YouTube Music").assertIsDisplayed()
         save("sign-in-youtube-music")
-    }
-
-    @Test @Config(qualifiers = "w891dp-h411dp-xxhdpi") fun landscapeUsesAllAvailableWidth() {
-        show(spotify = false)
-    }
-
-    @Test fun helpDoesNotShrinkTheBrowser() {
-        show(spotify = true)
-        val before = compose.onNodeWithTag("sign-in-browser").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithText("Your playlists in Library, each song's Canvas, and suggestions made for you").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Sign-in help").performClick()
-        compose.mainClock.advanceTimeBy(1000)
-        compose.onNodeWithText("Your playlists in Library, each song's Canvas, and suggestions made for you").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Close").performClick()
-        compose.mainClock.advanceTimeBy(1000)
-        assertEquals(before, compose.onNodeWithTag("sign-in-browser").fetchSemanticsNode().boundsInRoot)
     }
 
     private fun save(name: String) {

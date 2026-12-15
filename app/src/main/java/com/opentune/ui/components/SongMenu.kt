@@ -1,28 +1,10 @@
 package com.opentune.ui.components
 
-import com.opentune.ui.theme.AppShapes
-
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.draw.blur
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +24,32 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import com.opentune.ui.theme.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,8 +80,6 @@ import com.opentune.data.model.PlaylistPrivacy
 import com.opentune.data.model.ROW_ART_PX
 import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /** What a song's menu can do beyond the library, wired up by the app shell. */
 class SongMenuActions(
@@ -123,18 +123,8 @@ fun SongMenuSheet(
     top: MenuRows? = null,
     tools: MenuRows? = null,
     end: MenuRows? = null,
-    /** Shown as a page of its own straight away (the player's "…"), instead of a card rising from the bottom. */
-    asPage: Boolean = false,
-    /** Whether the card opens already at its full height, or at half height to be pulled up. */
-    startExpanded: Boolean = false,
-    /** How much of the screen the card takes pulled all the way up. */
-    fullFraction: Float = 1f,
-    /** Whether the card's expansion stops at the height its content needs. */
-    fitContent: Boolean = true,
 ) {
     val actions = LocalSongMenu.current
-    // On a playlist or album page: a song downloaded from here is kept under that list in Downloads.
-    val fromList = com.opentune.ui.library.LocalDownloadList.current
     val context = LocalContext.current
     val liked by LibraryStore.liked.collectAsState()
     val downloads by Downloads.entries.collectAsState()
@@ -147,165 +137,118 @@ fun SongMenuSheet(
         ?.let { id -> playlists.firstOrNull { it.id == id } }
         ?.takeIf { p -> p.spotifyId == null && p.songs.none { it.videoId == song.videoId } }
     val download = downloads[song.videoId]
-    // Lite three-dot menu (Settings): the menu is a plain page, there at once, instead of a rising card.
-    val menuAsPage = asPage || com.opentune.data.settings.AppSettings.ui.collectAsState().value.liteThreeDotMenu
     // Files on this phone and songs on your server: no YouTube actions.
     val local = !isYouTubeId(song.videoId)
     var pickPlaylist by remember { mutableStateOf(false) }
     var ringtone by remember { mutableStateOf(false) }
     val close = onDismiss
-    // The quick actions wear the song's cover, as its song sheet does: one family of tonal
-    // circles from the cover's colour, its clearest colour for what's on.
-    val tint = com.opentune.ui.player.rememberSheetTint(song.thumbnailUrl)
 
-    // The song and its four quick actions stay put; the rest of the menu scrolls under them.
-    val header: @Composable ColumnScope.() -> Unit = {
-        val card = LocalFloatingCard.current
-        val close: () -> Unit = { card?.close() ?: onDismiss() }
-        // The page shows the song larger itself. The Poster layout centres it: the cover large,
-        // the title under it, who it's by in spaced capitals.
-        if (!menuAsPage && posterLayout()) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val frame = AppShapes.medium
-            Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX * 3), Modifier.size(132.dp)
-                .shadow(18.dp, frame, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)), shape = frame)
-            Text(song.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 16.dp))
-            Text(song.artist, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-        }
-        else if (!menuAsPage) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.size(56.dp))
-            Spacer(Modifier.size(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(song.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    FloatingCard(
+        onDismiss = onDismiss,
+        contentPadding = PaddingValues(0.dp),
+        expandable = true,
+        // Open fully so the whole menu shows at once; the content lifts to make room, no scrolling needed.
+        startExpanded = true,
+        // The song and its four quick actions stay put; the rest of the menu scrolls under them.
+        header = {
+            val card = LocalFloatingCard.current
+            val close: () -> Unit = { card?.close() ?: onDismiss() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.size(56.dp))
+                Spacer(Modifier.size(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-        // The four things done most often, one tap each.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            QuickAction(if (isLiked) ImageVector.vectorResource(AppIcons.Favorite) else ImageVector.vectorResource(AppIcons.FavoriteBorder), if (isLiked) "Liked" else "Like", active = isLiked, tint = tint) {
-                LibraryStore.setLiked(song, !isLiked)
-            }
-            if (!local) {
-                val (icon, label) = when (download?.state) {
-                    DownloadState.DONE -> ImageVector.vectorResource(AppIcons.DeleteOutline) to "Remove"
-                    DownloadState.QUEUED -> ImageVector.vectorResource(AppIcons.Close) to when (Downloads.waitReason(context, download)) {
-                        Downloads.WaitReason.WIFI -> "Needs Wi-Fi"
-                        Downloads.WaitReason.STORAGE -> "Needs space"
-                        Downloads.WaitReason.RETRYING -> "Retrying"
-                        null -> "Waiting"
+            // The four things done most often, one tap each.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                QuickAction(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isLiked) "Liked" else "Like", active = isLiked) {
+                    LibraryStore.setLiked(song, !isLiked)
+                }
+                if (!local) {
+                    val (icon, label) = when (download?.state) {
+                        DownloadState.DONE -> Icons.Rounded.DeleteOutline to "Remove"
+                        DownloadState.QUEUED -> Icons.Rounded.Close to if (Downloads.waitingForWifi(context)) "Needs Wi-Fi" else "Waiting"
+                        DownloadState.DOWNLOADING -> Icons.Rounded.Close to "${(download.progress * 100).toInt()}%"
+                        DownloadState.FAILED -> Icons.Rounded.Download to "Retry"
+                        null -> Icons.Rounded.Download to "Download"
                     }
-                    DownloadState.DOWNLOADING -> ImageVector.vectorResource(AppIcons.Close) to "${(download.progress * 100).toInt()}%"
-                    DownloadState.FAILED -> ImageVector.vectorResource(AppIcons.Download) to "Retry"
-                    null -> ImageVector.vectorResource(AppIcons.Download) to "Download"
-                }
-                val ring = when (download?.state) {
-                    DownloadState.DOWNLOADING -> download.progress
-                    DownloadState.QUEUED -> -1f
-                    else -> null
-                }
-                QuickAction(icon, label, active = download?.state == DownloadState.DONE, tint = tint, progress = ring) {
-                    when (download?.state) {
-                        DownloadState.DONE, DownloadState.QUEUED, DownloadState.DOWNLOADING -> Downloads.remove(context, song.videoId)
-                        DownloadState.FAILED -> Downloads.retry(context, song.videoId)
-                        null -> { Downloads.enqueue(context, song); fromList?.keepPicked(listOf(song)) }
+                    val ring = when (download?.state) {
+                        DownloadState.DOWNLOADING -> download.progress
+                        DownloadState.QUEUED -> -1f
+                        else -> null
+                    }
+                    QuickAction(icon, label, active = download?.state == DownloadState.DONE, progress = ring) {
+                        when (download?.state) {
+                            DownloadState.DONE, DownloadState.QUEUED, DownloadState.DOWNLOADING -> Downloads.remove(context, song.videoId)
+                            DownloadState.FAILED -> Downloads.retry(context, song.videoId)
+                            null -> Downloads.enqueue(context, song)
+                        }
                     }
                 }
-            }
-            QuickAction(ImageVector.vectorResource(AppIcons.PlaylistAdd), "Playlist", active = false, tint = tint) { pickPlaylist = true }
-            if (!local) {
-                QuickAction(ImageVector.vectorResource(AppIcons.Share), "Share", active = false, tint = tint) {
-                    // The link goes with a picture of the song, like a now-playing card.
-                    val (at, length) = actions?.progressOf?.invoke(song) ?: (0L to 0L)
-                    com.opentune.ui.share.ShareCard.share(context, song, at, length)
-                    close()
+                QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist", active = false) { pickPlaylist = true }
+                if (!local) {
+                    QuickAction(Icons.Rounded.Share, "Share", active = false) {
+                        // The link goes with a picture of the song, like a now-playing card.
+                        val (at, length) = actions?.progressOf?.invoke(song) ?: (0L to 0L)
+                        com.opentune.ui.share.ShareCard.share(context, song, at, length)
+                        close()
+                    }
                 }
             }
-        }
-        MenuGroupBreak()
-    }
-    val body: @Composable ColumnScope.() -> Unit = {
+            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        },
+    ) {
         // Menu picks play the card out as they act.
         val card = LocalFloatingCard.current
         val close: () -> Unit = { card?.close() ?: onDismiss() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (!local && download != null) {
                 val downloading = download.state == DownloadState.QUEUED || download.state == DownloadState.DOWNLOADING
-                // What the saved copy is (format, quality, where it came from), or how far its lossless replacement is.
-                val upgrade = download.upgrade
-                val summary = when {
-                    download.state != DownloadState.DONE -> null
-                    upgrade != null -> com.opentune.i18n.Tr.f("Downloading again in lossless · {0}%", (upgrade.progress * 100).toInt())
-                    else -> listOfNotNull(com.opentune.data.download.DownloadedCopy.describe(download),
-                        download.bytes.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }).joinToString(" · ")
-                }
-                MenuRow(if (downloading) ImageVector.vectorResource(AppIcons.Close) else ImageVector.vectorResource(AppIcons.DeleteOutline),
-                    if (downloading) "Cancel download" else "Remove download", summary = summary) {
+                MenuRow(if (downloading) Icons.Rounded.Close else Icons.Rounded.DeleteOutline,
+                    if (downloading) "Cancel download" else "Remove download") {
                     Downloads.remove(context, song.videoId)
                     close()
                 }
-                if (com.opentune.data.download.DownloadedCopy.canRedownloadLossless(download, com.opentune.data.download.DownloadedCopy.addonCanDownload())) {
-                    MenuRow(ImageVector.vectorResource(AppIcons.HighQuality), "Download again in lossless") {
-                        if (Downloads.downloadAgainLossless(context, song.videoId))
-                            com.opentune.data.Pills.info(com.opentune.i18n.Tr.f("Looking for a lossless copy of {0}", song.title), context)
-                        close()
-                    }
-                }
-            }
-            if (!local) {
-                val watches by com.opentune.data.connect.Connect.watches.collectAsState()
-                watches.forEach { w ->
-                    MenuRow(ImageVector.vectorResource(AppIcons.Watch), com.opentune.ui.connect.SendToWatch.label(w, watches)) {
-                        com.opentune.ui.connect.SendToWatch.song(context, w, song)
-                        close()
-                    }
-                }
             }
             if (actions != null) {
-                MenuRow(ImageVector.vectorResource(AppIcons.PlaylistPlay), "Play next") { actions.playNext(song); close() }
-                MenuRow(ImageVector.vectorResource(AppIcons.QueueMusic), "Add to queue") { actions.addToQueue(song); close() }
-                keepIn?.let { p -> MenuRow(ImageVector.vectorResource(AppIcons.PlaylistAdd), "Keep in playlist") { close(); actions.keepInPlaylist(song, p.id) } }
-                if (!local) MenuRow(ImageVector.vectorResource(AppIcons.Radio), "Start radio") { actions.startRadio(song); close() }
+                MenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play next") { actions.playNext(song); close() }
+                MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { actions.addToQueue(song); close() }
+                keepIn?.let { p -> MenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Keep in playlist") { close(); actions.keepInPlaylist(song, p.id) } }
+                if (!local) MenuRow(Icons.Rounded.Radio, "Start radio") { actions.startRadio(song); close() }
                 when {
-                    actions.viewArtist != null && !local -> MenuRow(ImageVector.vectorResource(AppIcons.Person), "View artist") { close(); actions.viewArtist.invoke(song) }
-                    song.artistId != null -> MenuRow(ImageVector.vectorResource(AppIcons.Person), "View artist") { close(); actions.openArtist(song.artistId!!) }
+                    actions.viewArtist != null && !local -> MenuRow(Icons.Rounded.Person, "View artist") { close(); actions.viewArtist.invoke(song) }
+                    song.artistId != null -> MenuRow(Icons.Rounded.Person, "View artist") { close(); actions.openArtist(song.artistId!!) }
                 }
                 when {
-                    song.albumId != null -> MenuRow(ImageVector.vectorResource(AppIcons.Album), "Open album") { close(); actions.openAlbum(song.albumId!!) }
-                    actions.viewAlbum != null && !local -> MenuRow(ImageVector.vectorResource(AppIcons.Album), "Open album") { close(); actions.viewAlbum.invoke(song) }
+                    song.albumId != null -> MenuRow(Icons.Rounded.Album, "Open album") { close(); actions.openAlbum(song.albumId!!) }
+                    actions.viewAlbum != null && !local -> MenuRow(Icons.Rounded.Album, "Open album") { close(); actions.viewAlbum.invoke(song) }
                 }
             }
             if (top != null || tools != null) {
-                MenuGroupBreak()
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 top?.invoke(this, close)
                 tools?.invoke(this, close)
             }
-            // The song playing, some way in: its link can start right here.
-            if (!local) {
-                val (at, length) = remember(song.videoId) { actions?.progressOf?.invoke(song) ?: (0L to 0L) }
-                if (at >= SHARE_FROM_MIN_MS) MenuRow(ImageVector.vectorResource(AppIcons.Share), com.opentune.i18n.Tr.f("Share from {0}", com.opentune.ui.formatTime(at))) {
-                    com.opentune.ui.share.ShareCard.share(context, song, at, length, fromHere = true)
-                    close()
-                }
-            }
             if (download?.state == DownloadState.DONE || (local && Ringtones.canUse(song))) {
-                MenuRow(ImageVector.vectorResource(AppIcons.NotificationsActive), "Set as ringtone") { ringtone = true }
+                MenuRow(Icons.Rounded.NotificationsActive, "Set as ringtone") { ringtone = true }
             }
-            if (actions != null) MenuRow(ImageVector.vectorResource(AppIcons.ThumbDownOffAlt), "Not for me (dislike)") { close(); actions.dislike(song) }
+            if (actions != null) MenuRow(Icons.Rounded.ThumbDownOffAlt, "Not for me (dislike)") { close(); actions.dislike(song) }
             // Only suggestions are affected: the song still plays when picked, and stays in playlists.
             if (actions != null && !com.opentune.data.radio.Radio.isRadio(song.videoId)) {
                 if (hidden.hidesSong(song.videoId)) {
-                    MenuRow(ImageVector.vectorResource(AppIcons.Visibility), "Suggest this song again") { LibraryStore.unhideSong(song.videoId); close() }
+                    MenuRow(Icons.Rounded.Visibility, "Suggest this song again") { LibraryStore.unhideSong(song.videoId); close() }
                 } else {
-                    MenuRow(ImageVector.vectorResource(AppIcons.VisibilityOff), "Not interested") { close(); actions.notInterested(song) }
+                    MenuRow(Icons.Rounded.VisibilityOff, "Not interested") { close(); actions.notInterested(song) }
                 }
                 val artist = HiddenList.mainArtist(song.artist)
                 if (artist.isNotBlank()) {
                     val entry = hidden.artists.firstOrNull { it.key == HiddenList.normalize(artist) }
                     if (entry != null) {
-                        MenuRow(ImageVector.vectorResource(AppIcons.PersonAdd), com.opentune.i18n.Tr.f("Suggest {0} again", artist)) { LibraryStore.unhideArtist(entry.key); close() }
+                        MenuRow(Icons.Rounded.Person, "Suggest $artist again") { LibraryStore.unhideArtist(entry.key); close() }
                     } else {
-                        MenuRow(ImageVector.vectorResource(AppIcons.PersonOff), com.opentune.i18n.Tr.f("Don't play {0}", artist)) { close(); actions.dontPlayArtist(song) }
+                        MenuRow(Icons.Rounded.PersonOff, "Don't play $artist") { close(); actions.dontPlayArtist(song) }
                     }
                 }
             }
@@ -313,188 +256,20 @@ fun SongMenuSheet(
             Spacer(Modifier.size(12.dp))
         }
     }
-    if (menuAsPage) {
-        SongMenuPage(song, onDismiss, header, body)
-    } else {
-        FloatingCard(
-            onDismiss = onDismiss,
-            contentPadding = PaddingValues(0.dp),
-            expandable = true,
-            startExpanded = startExpanded,
-            fullFraction = fullFraction,
-            fitContent = fitContent,
-            header = header,
-            content = body,
-        )
-    }
     if (ringtone) RingtoneDialog(song, onDismiss = { ringtone = false; close() })
     if (pickPlaylist) AddToPlaylistDialog(song, onDone = { pickPlaylist = false; close() }, onDismiss = { pickPlaylist = false })
 }
 
-/**
- * The song menu as a page of its own over the player: there at once, with no motion, and gone
- * at once. The cover, softly blurred and dimmed, fills the back; the song sits large at the top
- * with a button to close, then the quick actions and the rest of the menu, which scrolls.
- */
+/** A round quick action with its label underneath; filled when [active]. */
 @Composable
-private fun SongMenuPage(
-    song: com.opentune.data.model.Song,
-    onDismiss: () -> Unit,
-    header: @Composable ColumnScope.() -> Unit,
-    body: @Composable ColumnScope.() -> Unit,
-) {
-    val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismiss)
-    // Picks close the page straight away too, then do what they do.
-    val card = remember { FloatingCardScope { after -> (after ?: dismiss)() } }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        val view = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.DisposableEffect(view) {
-            // No window animation and no dimming: the page is simply there.
-            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { window ->
-                window.setWindowAnimations(0)
-                window.setDimAmount(0f)
-            }
-            onDispose { }
-        }
-        val colors = MaterialTheme.colorScheme
-        val dark = colors.background.luminance() < 0.5f
-        // Solid, whatever the theme's surfaces are, so the player never shows through.
-        val base = colors.background.compositeOver(if (dark) Color.Black else Color.White)
-        val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && !com.opentune.data.settings.AppSettings.ui.collectAsState().value.reduceBlur
-        // Pulled down by its bar (or by the list once it's at its top), the page follows the
-        // finger; let go far enough or fast enough and it slides away, else it springs back.
-        var drag by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        var pageHeight by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-        fun release(velocity: Float) {
-            settle?.cancel()
-            settle = scope.launch {
-                if (drag > pageHeight * 0.22f || velocity > 1_600f) {
-                    androidx.compose.animation.core.animate(drag, pageHeight, velocity, androidx.compose.animation.core.tween(200)) { v, _ -> drag = v }
-                    dismiss()
-                } else {
-                    androidx.compose.animation.core.animate(drag, 0f, velocity, androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 520f)) { v, _ -> drag = v }
-                }
-            }
-        }
-        val pullDown = remember {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    // Pushed back up: the page goes back up before the list scrolls.
-                    if (drag <= 0f || available.y >= 0f) return androidx.compose.ui.geometry.Offset.Zero
-                    val take = maxOf(available.y, -drag)
-                    drag += take
-                    return androidx.compose.ui.geometry.Offset(0f, take)
-                }
-                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    // The list at its top and still pulled down: the page comes with it.
-                    if (available.y <= 0f || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
-                    settle?.cancel()
-                    drag += available.y
-                    return androidx.compose.ui.geometry.Offset(0f, available.y)
-                }
-                override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                    if (drag <= 0f) return androidx.compose.ui.unit.Velocity.Zero
-                    release(available.y)
-                    return available
-                }
-            }
-        }
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides colors.onSurface,
-            LocalFloatingCard provides card,
-        ) {
-            Box(
-                Modifier.fillMaxSize()
-                    .onSizeChanged { pageHeight = it.height.toFloat().coerceAtLeast(1f) }
-                    .graphicsLayer { translationY = drag }
-                    .background(base)
-                    .nestedScroll(pullDown),
-            ) {
-                // The cover behind, where the phone can blur it; a plain page where it can't.
-                if (canBlur && !song.thumbnailUrl.isNullOrBlank()) {
-                    Artwork(
-                        song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.fillMaxSize().blur(72.dp),
-                        shape = RectangleShape,
-                    )
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to base.copy(alpha = if (dark) 0.62f else 0.66f),
-                                0.45f to base.copy(alpha = if (dark) 0.84f else 0.86f),
-                                1f to base.copy(alpha = 0.96f),
-                            ),
-                        ),
-                    )
-                }
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    // The bar and the song under it pull the page down.
-                    val headerDrag = androidx.compose.foundation.gestures.rememberDraggableState { d -> settle?.cancel(); drag = (drag + d).coerceAtLeast(0f) }
-                    Column(
-                        Modifier.fillMaxWidth().draggable(
-                            headerDrag, androidx.compose.foundation.gestures.Orientation.Vertical,
-                            onDragStopped = { v -> release(v) },
-                        ),
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth().height(28.dp)
-                                // Tapping the bar closes the page, with no ripple across the strip.
-                                .clickable(
-                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                    indication = null,
-                                    onClickLabel = "Close", role = androidx.compose.ui.semantics.Role.Button, onClick = onDismiss,
-                                )
-                                .semantics { contentDescription = "Close" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.size(width = 44.dp, height = 5.dp).clip(CircleShape).background(colors.onSurface.copy(alpha = 0.55f)))
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.size(84.dp), AppShapes.medium)
-                            Spacer(Modifier.size(18.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(song.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    song.artist, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    header()
-                    body()
-                }
-            }
-        }
-    }
-}
-
 /**
- * One of the menu's four big buttons: a round tonal button of the song's [tint], the same for
- * all four, with its name under it. [active] (liked, downloaded) shows in the icon, in the
- * cover's accent, on a button warmed a little by it. With [progress] (0..1) a ring fills round
- * its edge from the top, as a download goes; below 0 it's waiting, and a short stretch of the
- * ring runs round instead.
+ * One of the menu's big buttons. With [progress] (0..1) a ring fills round
+ * its edge from the top, as a download goes; below 0 it's waiting, and a
+ * short stretch of the ring runs round instead.
  */
-@Composable
-private fun QuickAction(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    tint: com.opentune.ui.player.SheetTint,
-    progress: Float? = null,
-    onClick: () -> Unit,
-) {
-    val accent = tint.on
-    val track = tint.ink.copy(alpha = 0.12f)
-    val container = if (active) accent.copy(alpha = if (tint.dark) 0.2f else 0.16f).compositeOver(tint.raised) else tint.raised
+private fun QuickAction(icon: ImageVector, label: String, active: Boolean, progress: Float? = null, onClick: () -> Unit) {
+    val ringColour = MaterialTheme.colorScheme.primary
+    val trackColour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val shown by androidx.compose.animation.core.animateFloatAsState((progress ?: 0f).coerceIn(0f, 1f), androidx.compose.animation.core.tween(300), label = "downloadRing")
     val waiting = progress != null && progress < 0f
     val spin = if (waiting) {
@@ -502,76 +277,95 @@ private fun QuickAction(
             .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_200, easing = androidx.compose.animation.core.LinearEasing)), label = "downloadWaitSpin")
     } else null
     Column(
-        Modifier.width(80.dp).clip(AppShapes.medium)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp),
+        Modifier.width(76.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(QUICK_ACTION_SIZE).clip(CircleShape).background(container)
+            Modifier.size(52.dp)
                 .then(if (progress == null) Modifier else Modifier.drawWithCache {
                     val stroke = 3.dp.toPx()
                     val inset = stroke / 2
-                    val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                    // The button's own outline, starting at the top middle and going clockwise.
+                    val corner = 18.dp.toPx() - inset
+                    val outline = androidx.compose.ui.graphics.Path().apply {
+                        val w = size.width - inset
+                        val h = size.height - inset
+                        moveTo(size.width / 2, inset)
+                        lineTo(w - corner, inset)
+                        arcTo(androidx.compose.ui.geometry.Rect(w - 2 * corner, inset, w, inset + 2 * corner), -90f, 90f, false)
+                        lineTo(w, h - corner)
+                        arcTo(androidx.compose.ui.geometry.Rect(w - 2 * corner, h - 2 * corner, w, h), 0f, 90f, false)
+                        lineTo(inset + corner, h)
+                        arcTo(androidx.compose.ui.geometry.Rect(inset, h - 2 * corner, inset + 2 * corner, h), 90f, 90f, false)
+                        lineTo(inset, inset + corner)
+                        arcTo(androidx.compose.ui.geometry.Rect(inset, inset, inset + 2 * corner, inset + 2 * corner), 180f, 90f, false)
+                        close()
+                    }
+                    val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(outline, false) }
+                    val length = measure.length
+                    val piece = androidx.compose.ui.graphics.Path()
                     val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     onDrawWithContent {
                         drawContent()
-                        drawArc(track, 0f, 360f, false, topLeft, arcSize, style = style)
-                        // Read here, while drawing: the ring turning redraws the button, never composes it.
+                        drawPath(outline, trackColour, style = style)
+                        piece.reset()
                         val s = spin?.value
-                        if (s != null) drawArc(accent, -90f + s * 360f, 80f, false, topLeft, arcSize, style = style)
-                        else if (shown > 0f) drawArc(accent, -90f, shown * 360f, false, topLeft, arcSize, style = style)
+                        if (s != null) {
+                            val from = s * length
+                            val to = from + length * 0.22f
+                            if (to <= length) measure.getSegment(from, to, piece, true)
+                            else { measure.getSegment(from, length, piece, true); measure.getSegment(0f, to - length, piece, true) }
+                        } else if (shown > 0f) {
+                            measure.getSegment(0f, shown * length, piece, true)
+                        }
+                        drawPath(piece, ringColour, style = style)
                     }
-                }),
+                })
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(24.dp), tint = if (active) accent else tint.ink)
+            Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
         }
-        Text(
-            com.opentune.ui.theme.tr(label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
-            color = if (active) tint.ink else tint.inkSoft, modifier = Modifier.padding(top = 8.dp), maxLines = 1,
-        )
+        Text(com.opentune.ui.theme.tr(label), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
     }
 }
 
-private val QUICK_ACTION_SIZE = 56.dp
-
-/**
- * Between a menu's groups: a rule across, or in the Poster layout, whose rows each carry their
- * own hairline, a little space, so no second line sits against a row's.
- */
 @Composable
-fun MenuGroupBreak() {
-    if (posterLayout()) androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-    else HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-}
-
-/** How far into a song it has to be before Share offers a link from that moment. */
-internal const val SHARE_FROM_MIN_MS = 10_000L
-
-@Composable
-fun MenuRow(icon: ImageVector, label: String, summary: String? = null, onClick: () -> Unit) {
-    // The Poster layout's rows are a little roomier, their icons quieter, with a hairline under
-    // each from the text to the edge, as the songs on its pages are.
-    val poster = posterLayout()
-    val hairline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .then(if (poster) Modifier.drawBehind {
-                val y = size.height - 0.5.dp.toPx()
-                drawLine(hairline, androidx.compose.ui.geometry.Offset(70.dp.toPx(), y), androidx.compose.ui.geometry.Offset(size.width - 24.dp.toPx(), y), 1.dp.toPx())
-            } else Modifier)
-            .padding(horizontal = 24.dp, vertical = if (summary == null) (if (poster) 17.dp else 15.dp) else 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = if (poster) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.material3.LocalContentColor.current)
-        Column {
-            Text(com.opentune.ui.theme.tr(label), style = if (poster) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
-            if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, Modifier.size(24.dp))
+        Text(com.opentune.ui.theme.tr(label), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** One playlist to pick in [AddToPlaylistDialog]: its cover, its name, how many songs, and a tick if the song is in it. */
+@Composable
+private fun PlaylistPickRow(
+    title: String,
+    subtitle: String,
+    art: @Composable () -> Unit,
+    added: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))) { art() }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (added) Icon(Icons.Rounded.CheckCircle, "Already in this playlist", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -610,36 +404,95 @@ fun AddToPlaylistDialog(song: Song, onDone: () -> Unit, onDismiss: () -> Unit) {
             }
         }
     }
-    PlaylistPicker(
-        songs = listOf(song),
-        local = playlists.map { p ->
-            localTarget(p, if (p.songs.any { it.videoId == song.videoId }) 1 else 0,
-                add = { LibraryStore.addToPlaylist(p.id, song) },
-                remove = { LibraryStore.removeSongsFromPlaylist(p.id, listOf(song.videoId)) })
+    var naming by remember { mutableStateOf(playlists.isEmpty() && accountPlaylists.isEmpty()) }
+    var name by remember { mutableStateOf("") }
+    var saveOnline by remember { mutableStateOf(true) }
+    var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
+    FloatingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (naming) "New playlist" else "Add to playlist") },
+        text = {
+            if (naming) {
+                Column {
+                    OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") })
+                    if (online) AccountCopyOptions(saveOnline, { saveOnline = it }, privacy, { privacy = it }, Modifier.padding(top = 12.dp))
+                }
+            } else {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    item {
+                        PlaylistPickRow(
+                            title = "New playlist",
+                            subtitle = "With this song in it",
+                            art = {
+                                Box(
+                                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) }
+                            },
+                            onClick = { naming = true },
+                        )
+                    }
+                    items(playlists, key = { it.id }) { p ->
+                        val has = p.songs.any { it.videoId == song.videoId }
+                        PlaylistPickRow(
+                            title = p.name,
+                            subtitle = if (has) "Already in it" else if (p.songs.size == 1) "1 song" else "${p.songs.size} songs",
+                            art = { PlaylistCover(p.name, p.songs.map { it.thumbnailUrl }, Modifier.fillMaxSize(), RectangleShape) },
+                            added = has,
+                            onClick = {
+                                if (has) {
+                                    com.opentune.data.Pills.info("Already in ${p.name}", context)
+                                } else {
+                                    LibraryStore.addToPlaylist(p.id, song)
+                                    com.opentune.data.Pills.done("Added to ${p.name}", context)
+                                }
+                                onDone()
+                            },
+                        )
+                    }
+                    if (accountPlaylists.isNotEmpty()) {
+                        item {
+                            Text(
+                                "On YouTube Music",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(accountPlaylists, key = { "yt:${it.playlistId}" }) { p ->
+                            val has = inAccount[p.playlistId] == true
+                            PlaylistPickRow(
+                                title = p.title,
+                                subtitle = if (has) "Already in it" else p.subtitle.ifBlank { "YouTube Music" },
+                                art = { Artwork(p.thumbnailUrl, Modifier.fillMaxSize(), RectangleShape, placeholder = Icons.AutoMirrored.Rounded.QueueMusic) },
+                                added = has,
+                            ) {
+                                if (has) {
+                                    com.opentune.data.Pills.info("Already in ${p.title}", context)
+                                    onDone()
+                                    return@PlaylistPickRow
+                                }
+                                PlaylistSync.addToAccountPlaylist(p.playlistId, song) { ok ->
+                                    if (ok) com.opentune.data.Pills.done("Added to ${p.title}", context)
+                                    else com.opentune.data.Pills.error("Couldn't add it to ${p.title}", context)
+                                }
+                                onDone()
+                            }
+                        }
+                    }
+                }
+            }
         },
-        account = accountPlaylists.map { p ->
-            accountTarget(p, inAccount[p.playlistId]?.let { if (it) 1 else 0 },
-                add = {
-                    inAccount[p.playlistId] = true
-                    PlaylistSync.addToAccountPlaylist(p.playlistId, song) { ok ->
-                        if (!ok) { inAccount[p.playlistId] = false; com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Couldn't add it to {0}", p.title), context) }
-                    }
-                },
-                remove = {
-                    inAccount[p.playlistId] = false
-                    PlaylistSync.removeFromAccountPlaylist(p.playlistId, listOf(song)) { ok ->
-                        if (!ok) { inAccount[p.playlistId] = true; com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Couldn't take it out of {0}", p.title), context) }
-                    }
+        confirmButton = {
+            if (naming) {
+                SheetButton("Create", onClick = {
+                    LibraryStore.createPlaylist(name, song, privacy.takeIf { online && saveOnline })
+                    com.opentune.data.Pills.done("Added to ${name.trim().ifEmpty { "New playlist" }}", context)
+                    onDone()
                 })
+            }
         },
-        online = online,
-        onCreate = { name, privacy ->
-            LibraryStore.createPlaylist(name, song, privacy)
-            com.opentune.data.Pills.done(com.opentune.i18n.Tr.f("Added to {0}", name), context)
-            onDone()
-        },
-        onDone = onDone,
-        onDismiss = onDismiss,
+        dismissButton = { SheetButton("Cancel", onClick = onDismiss, closes = true) },
     )
 }
 

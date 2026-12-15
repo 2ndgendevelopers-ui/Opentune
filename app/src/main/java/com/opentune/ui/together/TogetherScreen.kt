@@ -1,12 +1,6 @@
 package com.opentune.ui.together
 
-import com.opentune.ui.theme.AppShapes
-
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.semantics.selected
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -39,6 +33,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +52,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,12 +80,12 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
-import com.opentune.ui.theme.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,9 +97,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,7 +112,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -113,12 +126,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.opentune.data.settings.AppSettings
@@ -136,9 +145,6 @@ import com.opentune.ui.components.glass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /**
  * Listen together: start a room or join one by code, then see who's in,
@@ -222,30 +228,16 @@ internal fun StartRoom(
     val parsed = if (invite != null) invite else CodeEntry.code(typed)
     val canJoin = parsed != null && name.isNotBlank() && !opening
     val join = { parsed?.let { Together.join(it, name) } }
-    // One task at a time: start a room or join one. An invite opens straight on joining.
-    var joining by rememberSaveable { mutableStateOf(false) }
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val context = LocalContext.current
-    val paste: () -> Unit = {
-        val text = clipboard.getText()?.text.orEmpty()
-        if (text.isBlank()) com.opentune.data.Pills.info(com.opentune.i18n.Tr.t("Nothing to paste"), context)
-        else {
-            val edit = CodeEntry.accept("", text)
-            if (edit.raw.isEmpty() || edit.rejected && CodeEntry.code(edit.raw) == null) { turnedAway = true; shake++ }
-            else { typed = edit.raw; turnedAway = false }
-        }
-    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { PageHeader(if (invite != null) "You’re invited" else "Listen together", onBack = onBack) }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Hero(height = 148.dp)
+                Hero()
                 Text(
-                    if (invite != null) "Listen with your friends in NepTune. Tap Join when you’re ready."
+                    if (invite != null) "Listen with your friends in OpenTune. Tap Join when you’re ready."
                     else "Start a room and friends hear what you play, in step, on their own phones. Or join a friend's room with their code.",
                     style = MaterialTheme.typography.bodyLarge,
-                    // Body text at full strength: the grey it had read faint on black.
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.widthIn(max = 420.dp),
                 )
@@ -253,11 +245,7 @@ internal fun StartRoom(
         }
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Spacer(Modifier.height(24.dp))
-                if (invite == null) {
-                    ModeSwitch(joining, onPick = { joining = it }, enabled = !opening)
-                    Spacer(Modifier.height(24.dp))
-                }
+                Spacer(Modifier.height(28.dp))
                 FieldLabel("Your name")
                 NameField(name, { name = it.take(30) }, enabled = !opening)
                 Spacer(Modifier.height(20.dp))
@@ -271,113 +259,50 @@ internal fun StartRoom(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(56.dp), shape = CircleShape) { Text("Join") }
+                    Button(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join") }
                 } else {
-                    val still = AppSettings.ui.collectAsState().value.reduceAnimation
-                    AnimatedContent(
-                        joining,
-                        transitionSpec = {
-                            val way = if (targetState) 1 else -1
-                            if (still) fadeIn(snap()) togetherWith fadeOut(snap())
-                            else (fadeIn(tween(200, 60)) + slideInHorizontally(tween(240)) { it / 10 * way }) togetherWith
-                                (fadeOut(tween(120)) + slideOutHorizontally(tween(200)) { -it / 12 * way })
-                        },
-                        label = "mode",
-                    ) { join_ ->
-                        if (!join_) {
-                            StartButton(opening = opening, enabled = name.isNotBlank()) { onStart(name) }
-                        } else Column {
-                            Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { FieldLabel("Room code", bottom = 0.dp) }
-                                androidx.compose.material3.TextButton(onClick = paste, enabled = !opening) {
-                                    Icon(ImageVector.vectorResource(AppIcons.ContentPaste), null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Paste")
-                                }
-                            }
-                            CodeField(
-                                typed,
-                                onChange = { edit ->
-                                    typed = edit.raw
-                                    if (edit.rejected) { turnedAway = true; shake++ } else turnedAway = false
-                                },
-                                onGo = { if (canJoin) join() else if (parsed == null) { turnedAway = false; shake++ } },
-                                shake = shake,
-                                enabled = !opening,
-                            )
-                            Text(
-                                when {
-                                    turnedAway -> "Room codes never use 0, 1, I or O"
-                                    parsed != null && name.isBlank() -> "Add your name above to join"
-                                    parsed != null -> com.opentune.i18n.Tr.f("Ready to join {0}", parsed.pretty)
-                                    else -> "Type the code, or paste the code or invite link"
-                                },
-                                Modifier.padding(start = 4.dp, top = 8.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = when {
-                                    turnedAway -> MaterialTheme.colorScheme.error
-                                    parsed != null -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            // Joining is this side's one action, so it's the main button here.
-                            Button(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(56.dp), shape = CircleShape) {
-                                Text("Join a room", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text(
-                                "If the host has approval on, you wait for them to let you in.",
-                                Modifier.fillMaxWidth().padding(top = 10.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                    StartButton(opening = opening, enabled = name.isNotBlank()) { onStart(name) }
+                    Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            "or join with a code",
+                            Modifier.padding(horizontal = 12.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                     }
+                    CodeField(
+                        typed,
+                        onChange = { edit ->
+                            typed = edit.raw
+                            if (edit.rejected) { turnedAway = true; shake++ } else turnedAway = false
+                        },
+                        onGo = { if (canJoin) join() else if (parsed == null) { turnedAway = false; shake++ } },
+                        shake = shake,
+                        enabled = !opening,
+                    )
+                    Text(
+                        when {
+                            turnedAway -> "Room codes never use 0, 1, I or O"
+                            parsed != null && name.isBlank() -> "Add your name above to join"
+                            parsed != null -> "Ready to join ${parsed.pretty}"
+                            else -> "Type the code, or paste the code or invite link"
+                        },
+                        Modifier.padding(start = 4.dp, top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            turnedAway -> MaterialTheme.colorScheme.error
+                            parsed != null -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    FilledTonalButton(onClick = { join() }, enabled = canJoin, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Join") }
                 }
-                Spacer(Modifier.height(36.dp))
+                Spacer(Modifier.height(28.dp))
                 PrivacyNote()
                 Spacer(Modifier.height(32.dp))
-            }
-        }
-    }
-}
-
-/**
- * Start a room or join one, as two halves of one control; the lit half slides across.
- * Like a pair of tabs, it shows one task at a time instead of both stacked down the page.
- */
-@Composable
-private fun ModeSwitch(joining: Boolean, onPick: (Boolean) -> Unit, enabled: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val still = AppSettings.ui.collectAsState().value.reduceAnimation
-    val haptics = com.opentune.ui.components.rememberHaptics()
-    val at by animateFloatAsState(if (joining) 1f else 0f, if (still) snap() else spring(dampingRatio = 0.85f, stiffness = 520f), label = "mode")
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).padding(4.dp),
-    ) {
-        val half = maxWidth / 2
-        Box(
-            Modifier.width(half).fillMaxHeight().graphicsLayer { translationX = at * half.toPx() }
-                .clip(CircleShape).background(scheme.primary.copy(alpha = 0.18f)),
-        )
-        Row(Modifier.fillMaxSize()) {
-            listOf(false to "Host", true to "Join").forEach { (side, label) ->
-                val chosen = side == joining
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .clickable(enabled = enabled && !chosen, role = Role.Tab) { haptics.press(); onPick(side) }
-                        .semantics { selected = chosen },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (chosen) scheme.primary else scheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
             }
         }
     }
@@ -388,14 +313,14 @@ private fun ModeSwitch(joining: Boolean, onPick: (Boolean) -> Unit, enabled: Boo
  * three friends drifting round it. Still, with reduce animation on.
  */
 @Composable
-private fun Hero(height: Dp = 176.dp) {
+private fun Hero() {
     val still = AppSettings.ui.collectAsState().value.reduceAnimation
     val scheme = MaterialTheme.colorScheme
     val time = if (still) null else rememberInfiniteTransition(label = "hero")
     val pulse = time?.animateFloat(0f, 1f, infiniteRepeatable(tween(3_600, easing = LinearEasing), RepeatMode.Restart), label = "rings")
     val turn = time?.animateFloat(0f, 360f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "orbit")
     Box(
-        Modifier.fillMaxWidth().height(height).drawBehind {
+        Modifier.fillMaxWidth().height(176.dp).drawBehind {
             val inner = 40.dp.toPx()
             val outer = 84.dp.toPx()
             val p = pulse?.value ?: 0f
@@ -418,7 +343,7 @@ private fun Hero(height: Dp = 176.dp) {
         Box(
             Modifier.size(76.dp).background(scheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Icon(ImageVector.vectorResource(AppIcons.Groups), null, Modifier.size(40.dp), tint = scheme.onPrimaryContainer) }
+        ) { Icon(Icons.Rounded.Groups, null, Modifier.size(40.dp), tint = scheme.onPrimaryContainer) }
     }
 }
 
@@ -426,10 +351,10 @@ private const val RINGS = 3
 private val ORBIT_COLORS = listOf(0xFF4FC3F7, 0xFFFFD54F, 0xFFF06292)
 
 @Composable
-private fun FieldLabel(text: String, bottom: Dp = 8.dp) {
+private fun FieldLabel(text: String) {
     Text(
         text,
-        Modifier.padding(start = 4.dp, bottom = bottom),
+        Modifier.padding(start = 4.dp, bottom = 8.dp),
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -443,7 +368,7 @@ private fun NameField(name: String, onChange: (String) -> Unit, enabled: Boolean
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val edge by animateColorAsState(if (focused) scheme.primary else scheme.outlineVariant.copy(alpha = 0.7f), label = "edge")
-    val shape = AppShapes.medium
+    val shape = RoundedCornerShape(18.dp)
     BasicTextField(
         name, onChange,
         enabled = enabled,
@@ -458,7 +383,7 @@ private fun NameField(name: String, onChange: (String) -> Unit, enabled: Boolean
             .semantics { contentDescription = "Your name" },
         decorationBox = { field ->
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ImageVector.vectorResource(AppIcons.Person), null, Modifier.size(22.dp), tint = if (focused) scheme.primary else scheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Person, null, Modifier.size(22.dp), tint = if (focused) scheme.primary else scheme.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (name.isEmpty()) Text("How friends will see you", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant.copy(alpha = 0.7f))
@@ -497,7 +422,7 @@ private fun StartButton(opening: Boolean, enabled: Boolean, onClick: () -> Unit)
             ) { busy ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = scheme.onPrimary, strokeWidth = 2.dp)
-                    else Icon(ImageVector.vectorResource(AppIcons.Groups), null, Modifier.size(22.dp), tint = scheme.onPrimary)
+                    else Icon(Icons.Rounded.Groups, null, Modifier.size(22.dp), tint = scheme.onPrimary)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         if (busy) "Opening the room…" else "Start a room",
@@ -512,22 +437,26 @@ private fun StartButton(opening: Boolean, enabled: Boolean, onClick: () -> Unit)
     }
 }
 
-/** What rooms are and what travels through them, a line each with its own mark, quietly under the actions. */
+/** What rooms are and what travels through them, a line at a time. */
 @Composable
 private fun PrivacyNote() {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("How rooms work", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-        listOf(
-            AppIcons.Lock to "Music, chat and voice messages are encrypted.",
-            AppIcons.Podcasts to "Rooms run over public Nostr relays, which only pass messages along and don't keep them.",
-            AppIcons.PhoneAndroid to "Each phone plays the music itself.",
-        ).forEach { (icon, line) ->
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(ImageVector.vectorResource(icon), null, Modifier.padding(top = 1.dp).size(18.dp), tint = scheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(scheme.onSurface.copy(alpha = 0.04f), RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("How rooms work", style = MaterialTheme.typography.titleSmall)
+            listOf(
+                "Rooms run over public Nostr relays, which only pass messages along and don't keep them.",
+                "Music, chat and voice messages are encrypted.",
+                "If the host has approval on, you wait for them to let you in.",
+                "Each phone plays the music itself.",
+            ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
         }
     }
 }
@@ -541,7 +470,7 @@ private fun PrivacyNote() {
 private fun Modifier.roomCard(inset: Dp = 16.dp): Modifier {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() <= 0.5f
-    val shape = AppShapes.large
+    val shape = RoundedCornerShape(26.dp)
     return this.fillMaxWidth().padding(horizontal = inset).clip(shape)
         .background(scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.78f else 0.88f))
         .background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.06f else 0.16f), 0.4f to Color.White.copy(alpha = 0f)))
@@ -552,14 +481,7 @@ private fun Modifier.roomCard(inset: Dp = 16.dp): Modifier {
 private val GAP = 6.dp
 
 @Composable
-internal fun RoomView(
-    r: Together.Room,
-    onBack: () -> Unit,
-    contentPadding: PaddingValues = PaddingValues(),
-    openInvite: Boolean = false,
-    /** The keyboard's inset; a test hands in its own. */
-    keyboard: WindowInsets = WindowInsets.ime,
-) {
+internal fun RoomView(r: Together.Room, onBack: () -> Unit, contentPadding: PaddingValues = PaddingValues(), openInvite: Boolean = false) {
     val context = LocalContext.current
     val still = AppSettings.ui.collectAsState().value.reduceAnimation
     val density = LocalDensity.current
@@ -573,18 +495,10 @@ internal fun RoomView(
     KeepChromeOut()
     KeyboardResizes()
     val island = r.phase != Together.Phase.Ended
-    // The keyboard moves every frame as it slides, and the island every frame as it opens:
-    // both are read only while laying out and drawing, never here, so the room page isn't
-    // composed again on each of those frames; only the island, the list's padding and the fade move.
-    val page by rememberUpdatedState(contentPadding)
-    val islandHeight = remember { mutableStateOf(ISLAND_HEIGHT) }
-    val above: Density.() -> Dp = remember(keyboard) {
-        { maxOf(page.calculateBottomPadding() - ISLAND_DROP, keyboard.getBottom(this).toDp() + 8.dp, 8.dp) }
-    }
-    val listBottom: Density.() -> Dp = remember(island, above) {
-        { if (island) above() + islandHeight.value + 16.dp else page.calculateBottomPadding() }
-    }
-    val listPadding = remember(listBottom, density) { LazyBottomPadding { listBottom(density) } }
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val above = maxOf(contentPadding.calculateBottomPadding() - ISLAND_DROP, keyboard + 8.dp, 8.dp)
+    var islandHeight by remember { mutableStateOf(ISLAND_HEIGHT) }
+    val listBottom = if (island) above + islandHeight + 16.dp else contentPadding.calculateBottomPadding()
     val last = { (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0) }
     // New messages are followed only by someone already reading the end of
     // the chat, or writing in it, so a room always opens at its top: the
@@ -602,9 +516,7 @@ internal fun RoomView(
         if (added && (open || atEnd)) list.animateScrollToItem(last())
     }
     // Open, the newest messages stay in sight as the island and the keyboard rise.
-    LaunchedEffect(open, listBottom) {
-        if (open) snapshotFlow { listBottom(density) }.collect { list.scrollToItem(last()) }
-    }
+    LaunchedEffect(open, listBottom) { if (open) list.scrollToItem(last()) }
     val close = { open = false; focus.clearFocus() }
     androidx.activity.compose.BackHandler(enabled = open, onBack = close)
     // The room rises into place when it opens.
@@ -628,8 +540,8 @@ internal fun RoomView(
                     onSend = { Together.say(message); message = "" },
                     typing = typing,
                     still = still,
-                    modifier = Modifier.align(Alignment.BottomCenter).bottomPadding(above)
-                        .onSizeChanged { islandHeight.value = with(density) { it.height.toDp() } },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = above)
+                        .onSizeChanged { islandHeight = with(density) { it.height.toDp() } },
                 )
             }
         },
@@ -640,16 +552,16 @@ internal fun RoomView(
                 if (open) detectTapGestures { close() }
             },
             state = list,
-            contentPadding = listPadding,
+            contentPadding = PaddingValues(bottom = listBottom),
         ) {
-            item { PageHeader(if (r.hosting) "Your room" else com.opentune.i18n.Tr.f("{0}'s room", r.hostName ?: com.opentune.i18n.Tr.t("Friend")), onBack = onBack) }
+            item { PageHeader(if (r.hosting) "Your room" else "${r.hostName ?: "Friend"}'s room", onBack = onBack) }
             item { CodeCard(r, onInvite = { inviting = true }, onCopy = { copyCode(context, r.code) }) }
             item { NowInRoom(r) }
             if (r.holding) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = GAP)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer, AppShapes.large).padding(16.dp),
+                            .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Paused for you. The room keeps playing.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onTertiaryContainer)
@@ -658,10 +570,10 @@ internal fun RoomView(
                 }
             }
             if (r.hosting && r.requests.isNotEmpty()) {
-                item { SectionHeader("Asking to join", subtitle = com.opentune.i18n.Tr.f("{0} waiting", r.requests.size)) }
+                item { SectionHeader("Asking to join", subtitle = "${r.requests.size} waiting") }
                 items(r.requests.size, key = { "req:" + r.requests[it].id }) { i -> RequestRow(r.requests[i]) }
             }
-            item { SectionHeader("Listening", subtitle = com.opentune.i18n.Tr.f("{0} in the room", r.members.size)) }
+            item { SectionHeader("Listening", subtitle = "${r.members.size} in the room") }
             item { Members(r.members, r.myId, canRemove = r.hosting, speaking = speaking) }
             item { SectionHeader("Settings") }
             item { RoomSettings(r) }
@@ -677,38 +589,13 @@ internal fun RoomView(
         if (island) {
             val base = MaterialTheme.colorScheme.background
             val fade = 36.dp
+            val solid = (fade + islandHeight / 2) / (fade + islandHeight + above)
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val height = (fade + islandHeight.value + above()).roundToPx().coerceAtLeast(0)
-                        val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-                        layout(placeable.width, height) { placeable.place(0, 0) }
-                    }
-                    .drawBehind {
-                        val solid = ((fade + islandHeight.value / 2).toPx() / size.height).coerceIn(0f, 1f)
-                        drawRect(Brush.verticalGradient(0f to base.copy(alpha = 0f), solid * 0.5f to base.copy(alpha = 0.7f), solid to base, 1f to base))
-                    },
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fade + islandHeight + above)
+                    .background(Brush.verticalGradient(0f to base.copy(alpha = 0f), solid * 0.5f to base.copy(alpha = 0.7f), solid to base, 1f to base)),
             )
         }
     }
-}
-
-/**
- * Bottom padding worked out as it's laid out, from state that changes every
- * frame (the keyboard as it slides), so only this element is measured again.
- */
-private fun Modifier.bottomPadding(bottom: Density.() -> Dp): Modifier = layout { measurable, constraints ->
-    val b = bottom().roundToPx().coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.offset(vertical = -b))
-    layout(placeable.width, constraints.constrainHeight(placeable.height + b)) { placeable.place(0, 0) }
-}
-
-/** A list's bottom padding, read when the list is measured rather than when it's composed. */
-private class LazyBottomPadding(private val bottom: () -> Dp) : PaddingValues {
-    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
-    override fun calculateTopPadding(): Dp = 0.dp
-    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
-    override fun calculateBottomPadding(): Dp = bottom()
 }
 
 /**
@@ -721,8 +608,7 @@ private val ISLAND_DROP = 4.dp
 private val ISLAND_ROW = 52.dp
 private val ISLAND_EDGE = 6.dp
 private val ISLAND_HEIGHT = ISLAND_ROW + ISLAND_EDGE * 2
-private val ISLAND_SHAPE: androidx.compose.foundation.shape.CornerBasedShape
-    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = com.opentune.ui.theme.AppShapes.extraLarge
+private val ISLAND_SHAPE = RoundedCornerShape(32.dp)
 
 /**
  * While the room is shown, the keyboard doesn't push the whole window up:
@@ -810,7 +696,7 @@ private fun RoomIsland(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Icon(
-                            ImageVector.vectorResource(AppIcons.KeyboardArrowUp), null,
+                            Icons.Rounded.KeyboardArrowUp, null,
                             Modifier.size(18.dp).graphicsLayer { rotationZ = 180f * turn },
                             tint = scheme.onSurfaceVariant,
                         )
@@ -851,13 +737,13 @@ private fun islandText(r: Together.Room, speaking: Set<String>, open: Boolean, m
     val talkers = r.members.filter { it.id in speaking && it.id != r.myId }.map { it.name }
     val talking = when (talkers.size) {
         0 -> null
-        1 -> com.opentune.i18n.Tr.f("{0} is talking", talkers[0])
-        2 -> com.opentune.i18n.Tr.f("{0} and {1} are talking", talkers[0], talkers[1])
-        else -> com.opentune.i18n.Tr.f("{0} and {1} more are talking", talkers[0], talkers.size - 1)
+        1 -> "${talkers[0]} is talking"
+        2 -> "${talkers[0]} and ${talkers[1]} are talking"
+        else -> "${talkers[0]} and ${talkers.size - 1} more are talking"
     }
     val others = r.members.size - 1
     val rest = when {
-        message.isNotBlank() && !open -> com.opentune.i18n.Tr.f("Draft: {0}", message)
+        message.isNotBlank() && !open -> "Draft: $message"
         open -> if (r.phase == Together.Phase.Live) "Hold the mic to talk, or call" else "Write to the room"
         others <= 0 && r.hosting && r.phase == Together.Phase.Live -> "Share the code to bring friends in"
         else -> "Tap to chat"
@@ -865,7 +751,7 @@ private fun islandText(r: Together.Room, speaking: Set<String>, open: Boolean, m
     return when {
         r.phase == Together.Phase.Connecting -> "Connecting…" to rest
         r.phase == Together.Phase.FindingHost -> "Looking for the host…" to rest
-        r.phase == Together.Phase.Waiting -> "Waiting to be let in…" to com.opentune.i18n.Tr.f("{0} has to say yes", r.hostName ?: com.opentune.i18n.Tr.t("The host"))
+        r.phase == Together.Phase.Waiting -> "Waiting to be let in…" to "${r.hostName ?: "The host"} has to say yes"
         r.phase == Together.Phase.LostHost -> "Lost touch with the host" to "Still trying…"
         recording == true -> "You're talking" to "Let go to stop"
         recording == false -> "Recording a voice note" to "Let go to send it"
@@ -876,7 +762,7 @@ private fun islandText(r: Together.Room, speaking: Set<String>, open: Boolean, m
         }
         talking != null -> talking to if (talkMuted) "Talk is off for you" else rest
         others <= 0 -> "Just you here" to rest
-        else -> com.opentune.i18n.Tr.f("{0} listening", r.members.size) to rest
+        else -> "${r.members.size} listening" to rest
     }
 }
 
@@ -928,13 +814,13 @@ private fun TalkButtons(inCall: Boolean) {
                 colors = if (callMuted) IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.errorContainer, contentColor = scheme.onErrorContainer)
                     else IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHighest),
             ) {
-                Icon(if (callMuted) ImageVector.vectorResource(AppIcons.MicOff) else ImageVector.vectorResource(AppIcons.Mic), if (callMuted) "Unmute" else "Mute")
+                Icon(if (callMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic, if (callMuted) "Unmute" else "Mute")
             }
             FilledIconButton(
                 onClick = { haptics.tick(); Together.endCall() },
                 modifier = Modifier.size(ISLAND_ROW),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.error, contentColor = scheme.onError),
-            ) { Icon(ImageVector.vectorResource(AppIcons.CallEnd), "Leave the call") }
+            ) { Icon(Icons.Rounded.CallEnd, "Leave the call") }
         } else {
             FilledTonalIconButton(
                 onClick = {
@@ -945,14 +831,14 @@ private fun TalkButtons(inCall: Boolean) {
                 },
                 modifier = Modifier.size(ISLAND_ROW),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHighest),
-            ) { Icon(ImageVector.vectorResource(AppIcons.Call), "Join the call") }
+            ) { Icon(Icons.Rounded.Call, "Join the call") }
             val talking = recording == true
             val fill by animateColorAsState(if (talking) scheme.error else scheme.primary, label = "talk")
             HoldToRecord(
                 live = true,
                 Modifier.size(ISLAND_ROW).background(fill, CircleShape).semantics { contentDescription = "Hold to talk" },
             ) { held ->
-                Icon(ImageVector.vectorResource(AppIcons.Mic), null, Modifier.size(24.dp), tint = if (held) scheme.onError else scheme.onPrimary)
+                Icon(Icons.Rounded.Mic, null, Modifier.size(24.dp), tint = if (held) scheme.onError else scheme.onPrimary)
             }
         }
     }
@@ -973,7 +859,7 @@ private fun HearTalk(inCall: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val ink = if (muted) scheme.onSurfaceVariant else scheme.onSecondaryContainer
-            Icon(if (muted) ImageVector.vectorResource(AppIcons.VolumeOff) else ImageVector.vectorResource(AppIcons.VolumeUp), null, Modifier.size(18.dp), tint = ink)
+            Icon(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp), tint = ink)
             Spacer(Modifier.width(6.dp))
             Text("Hear talk", style = MaterialTheme.typography.labelLarge, color = ink)
         }
@@ -1013,14 +899,14 @@ private fun MessageBox(message: String, onChange: (String) -> Unit, onSend: () -
             },
         )
         if (message.isNotBlank()) {
-            FilledIconButton(onClick = onSend, Modifier.size(ISLAND_ROW)) { Icon(ImageVector.vectorResource(AppIcons.Send), "Send") }
+            FilledIconButton(onClick = onSend, Modifier.size(ISLAND_ROW)) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
         } else if (voiceNotes) {
             val note = recording == false
             HoldToRecord(
                 live = false,
                 Modifier.size(ISLAND_ROW).background(if (note) scheme.error else scheme.surfaceContainerHighest, CircleShape),
             ) { held ->
-                Icon(ImageVector.vectorResource(AppIcons.GraphicEq),"Hold to record a voice note", Modifier.size(24.dp), tint = if (held) scheme.onError else scheme.onSurfaceVariant)
+                Icon(Icons.Rounded.GraphicEq,"Hold to record a voice note", Modifier.size(24.dp), tint = if (held) scheme.onError else scheme.onSurfaceVariant)
             }
         }
     }
@@ -1042,10 +928,10 @@ private fun CodeCard(r: Together.Room, onInvite: () -> Unit, onCopy: () -> Unit)
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onInvite, Modifier.weight(1f).height(48.dp)) {
-                    Icon(ImageVector.vectorResource(AppIcons.PersonAdd), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Invite")
+                    Icon(Icons.Rounded.PersonAdd, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Invite")
                 }
                 FilledTonalButton(onClick = onCopy, Modifier.weight(1f).height(48.dp)) {
-                    Icon(ImageVector.vectorResource(AppIcons.ContentCopy), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy code")
+                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy code")
                 }
             }
         }
@@ -1067,7 +953,7 @@ private fun CodeCard(r: Together.Room, onInvite: () -> Unit, onCopy: () -> Unit)
             onClick = { if (r.hosting && r.phase != Together.Phase.Ended) confirmEnd = true else Together.leave() },
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
-            Icon(ImageVector.vectorResource(AppIcons.Logout), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(
                 when {
                     r.phase == Together.Phase.Ended -> "Close"
@@ -1091,8 +977,8 @@ private fun LiveStatus(r: Together.Room) {
     val (text, busy) = when (r.phase) {
         Together.Phase.Connecting -> "Connecting…" to true
         Together.Phase.FindingHost -> "Looking for the host…" to true
-        Together.Phase.Waiting -> com.opentune.i18n.Tr.f("Waiting for {0} to let you in…", r.hostName ?: com.opentune.i18n.Tr.t("the host")) to true
-        Together.Phase.Live -> (if (r.hosting) com.opentune.i18n.Tr.f("Live · {0} joined", r.members.size - 1) else com.opentune.i18n.Tr.f("In step with {0}", r.hostName ?: com.opentune.i18n.Tr.t("the host"))) to false
+        Together.Phase.Waiting -> "Waiting for ${r.hostName ?: "the host"} to let you in…" to true
+        Together.Phase.Live -> (if (r.hosting) "Live · ${r.members.size - 1} joined" else "In step with ${r.hostName ?: "the host"}") to false
         Together.Phase.LostHost -> "Lost touch with the host. Still trying…" to true
         Together.Phase.Ended -> (r.endedReason ?: "The room has ended") to false
     }
@@ -1119,7 +1005,7 @@ private fun LiveStatus(r: Together.Room) {
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            text + if (r.relays > 0 && r.phase != Together.Phase.Ended) com.opentune.i18n.Tr.f(" · {0} relays", r.relays) else "",
+            text + if (r.relays > 0 && r.phase != Together.Phase.Ended) " · ${r.relays} relays" else "",
             style = MaterialTheme.typography.labelLarge,
             color = if (live) tone else scheme.onSurfaceVariant,
             maxLines = 2,
@@ -1135,7 +1021,7 @@ private fun NowInRoom(r: Together.Room) {
     val t = r.track
     Column(Modifier.padding(vertical = GAP).roomCard().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Artwork(t?.thumb, Modifier.size(56.dp), AppShapes.medium)
+            Artwork(t?.thumb, Modifier.size(56.dp), RoundedCornerShape(14.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Playing in the room", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1179,13 +1065,13 @@ private fun RoomSettings(r: Together.Room) {
             ToggleRow(
                 "Everyone can control playback", r.open, { Together.setOpen(it) },
                 summary = if (r.open) "Guests can play, pause, seek and skip" else "Guests can add songs; only you play, pause and skip",
-                icon = ImageVector.vectorResource(AppIcons.SportsEsports),
+                icon = Icons.Rounded.SportsEsports,
             )
             RowDivider()
             ToggleRow(
                 "Ask before letting people in", r.askToJoin, { Together.setAskToJoin(it) },
                 summary = if (r.askToJoin) "People with the code wait until you let them in" else "Anyone with the code comes straight in",
-                icon = ImageVector.vectorResource(AppIcons.HowToReg),
+                icon = Icons.Rounded.HowToReg,
             )
         } else {
             val playNow by Together.picksPlayNow.collectAsState()
@@ -1194,9 +1080,9 @@ private fun RoomSettings(r: Together.Room) {
                 summary = when {
                     !playNow -> "Off: songs you pick go into the room's queue"
                     r.open -> "On: a song you pick starts for everyone"
-                    else -> com.opentune.i18n.Tr.f("On, once {0} lets guests control playback. Until then songs go into the queue", r.hostName ?: com.opentune.i18n.Tr.t("the host"))
+                    else -> "On, once ${r.hostName ?: "the host"} lets guests control playback. Until then songs go into the queue"
                 },
-                icon = ImageVector.vectorResource(AppIcons.PlaylistPlay),
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
             )
         }
     }
@@ -1240,7 +1126,7 @@ private fun Members(members: List<Member>, myId: String?, canRemove: Boolean, sp
     removing?.let { m ->
         com.opentune.ui.components.FloatingDialog(
             onDismissRequest = { removing = null },
-            title = { Text(com.opentune.i18n.Tr.f("Remove {0}?", m.name)) },
+            title = { Text("Remove ${m.name}?") },
             text = { Text("They leave the room, and the room moves to a new key, so their phone can't follow along or read the chat any more.") },
             confirmButton = { com.opentune.ui.components.SheetButton("Remove", tone = com.opentune.ui.components.SheetTone.Danger, onClick = { Together.remove(m.id); removing = null }) },
             dismissButton = { com.opentune.ui.components.SheetButton("Cancel", onClick = { removing = null }, closes = true) },
@@ -1353,7 +1239,7 @@ private fun ChatBubble(line: Together.ChatLine) {
             Modifier.widthIn(max = 290.dp)
                 .background(
                     if (line.mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    AppShapes.large,
+                    RoundedCornerShape(20.dp),
                 )
                 .padding(horizontal = 14.dp, vertical = 9.dp),
         ) {
@@ -1377,7 +1263,7 @@ private fun VoiceBubble(clip: Together.VoiceClip) {
     val isPlaying = playing == clip.id
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { Together.playClip(clip) }, enabled = clip.cfg != null && clip.frames.isNotEmpty()) {
-            Icon(if (isPlaying) ImageVector.vectorResource(AppIcons.Stop) else ImageVector.vectorResource(AppIcons.PlayArrow), if (isPlaying) "Stop" else "Play")
+            Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (isPlaying) "Stop" else "Play")
         }
         Column {
             Text(

@@ -1,6 +1,5 @@
 package com.opentune.ui.browse
 
-import com.opentune.ui.pageBleed
 import com.opentune.ui.components.pinnedToTop
 import com.opentune.data.covers.ArtistPhotos
 import androidx.compose.animation.animateContentSize
@@ -11,6 +10,7 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,23 +32,22 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import com.opentune.ui.theme.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
-import com.opentune.ui.components.posterLayout
-import com.opentune.ui.components.PosterCaps
-import com.opentune.ui.components.HeaderButtonsScope
-import com.opentune.ui.components.PageAccent
-import com.opentune.ui.components.PageBackdropScope
-import com.opentune.ui.components.pageButtonFace
-import com.opentune.ui.components.pageButtonInk
-import com.opentune.ui.components.recordHeaderPicture
-import com.opentune.ui.components.recordPageBackdrop
-import com.opentune.ui.components.rememberHeaderBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.opentune.ui.components.PosterPill
-import com.opentune.ui.components.POSTER_ROUND
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -97,6 +96,7 @@ import com.opentune.data.releases.NewReleases
 import com.opentune.data.settings.AppSettings
 import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.ErrorState
+import com.opentune.ui.components.GlassIconButton
 import com.opentune.ui.components.GlassPage
 import com.opentune.ui.components.Haptics
 import com.opentune.ui.components.ItemCard
@@ -113,11 +113,8 @@ import com.opentune.ui.rememberLoader
 import com.opentune.ui.share.ListShare
 import com.opentune.ui.theme.animated
 import com.opentune.ui.theme.rememberArtworkSeed
-import com.opentune.ui.opens
 import com.opentune.ui.type
 import com.opentune.ui.cardMenu
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /**
  * An artist's page: their photo across the top, fading into a page tinted
@@ -138,7 +135,8 @@ fun ArtistScreen(
     val state by loader.state.collectAsState()
     when (val s = state) {
         is UiState.Error -> {
-            GlassPage(Modifier.fillMaxSize(), overlay = { com.opentune.ui.library.TopNavBar("", false, onBack) }) {
+            val listState = rememberLazyListState()
+            GlassPage(Modifier.fillMaxSize(), overlay = { CollapsingBar("", listState, onBack) }) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { ErrorState(s.message, { loader.reload() }) }
             }
         }
@@ -151,14 +149,14 @@ fun ArtistScreen(
                 } ?: actions
             }
             ArtistPageView(
-                browseId = browseId,
-                page = page,
-                contentPadding = contentPadding,
-                actions = tracked,
-                onBack = onBack,
-                onItemClick = onItemClick,
-                onShowAll = onShowAll,
-            )
+            browseId = browseId,
+            page = page,
+            contentPadding = contentPadding,
+            actions = tracked,
+            onBack = onBack,
+            onItemClick = onItemClick,
+            onShowAll = onShowAll,
+        )
         }
     }
 }
@@ -175,22 +173,19 @@ internal fun ArtistPageView(
     onShowAll: (HomeShelf) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val appearance by AppSettings.ui.collectAsState()
     // One portrait per artist for a day (see ArtistPhotos), so going back or coming again shows
     // the picture already in the image cache. Better artwork is downloaded for a later visit
     // rather than replacing a visible face and leaving its palette tied to the previous one.
     val photo = remember(browseId, page?.name) {
         ArtistPhotos.pinned(browseId)
-            ?: page?.name?.let { com.opentune.data.covers.AppleArtistArtRepository.cached(it, browseId)?.heroUrl }
+            ?: page?.name?.let { com.opentune.data.covers.AppleArtistArtRepository.cached(it)?.heroUrl }
             ?: page?.thumbnailUrl.artworkAt(ARTIST_PHOTO_PX)
     }
     val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(photo, page?.name) {
         val name = page?.name ?: return@LaunchedEffect
         photo?.let { ArtistPhotos.pin(browseId, it) }
-        // Only an Apple artist with a song or album of this page's (see artFor): not a namesake's photo.
-        val titles = page.songs.map { it.title } + page.sections.flatMap { sec -> sec.items.map { it.title } }
-        val hero = com.opentune.data.covers.AppleArtistArtRepository.artFor(name, browseId, titles)?.heroUrl
+        val hero = com.opentune.data.covers.AppleArtistArtRepository.artFor(name)?.heroUrl
         if (hero == null || hero == photo || ArtistPhotos.pinned(browseId) == hero) return@LaunchedEffect
         val ready = coil3.SingletonImageLoader.get(context).execute(
             coil3.request.ImageRequest.Builder(context).data(hero).size(ARTWORK_PREFETCH_PX)
@@ -198,94 +193,60 @@ internal fun ArtistPageView(
         )
         if (ready is coil3.request.SuccessResult) ArtistPhotos.upgrade(browseId, hero)
     }
-    // The playlist pages' top bar, solid once the hero has scrolled away.
-    val barSolid = androidx.compose.runtime.remember(listState) { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 } }.value
     ArtistTint(photo) {
-        ArtistWashProvider(appearance.artistPageTint && appearance.artistShade == com.opentune.data.settings.ArtistShade.LIGHT, photo) {
-            GlassPage(
-                Modifier.fillMaxSize(),
-                overlay = {
-                    com.opentune.ui.library.TopNavBar(page?.name.orEmpty(), barSolid, onBack) {
-                        // The back button's own build, with the share in it.
-                        Box(
-                            Modifier.size(48.dp)
-                                .then(if (barSolid) Modifier else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
-                                .clickable(onClickLabel = "Share") { ListShare.shareList(context, page?.name ?: "Artist", browseId) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(ImageVector.vectorResource(AppIcons.Share), "Share", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                },
-            ) {
-              // The page's background is recorded for the glass buttons in its header.
-              PageBackdropScope {
-                val band = com.opentune.ui.components.rememberRubberBand()
-                // Light lays a soft wash of the photo's colour over the page's deep shade; Dark leaves the deep shade alone.
-                // Drawn on its own behind the list (it stays put as the list scrolls, as it did
-                // painted under the list), so the glass buttons in the header can bend it.
-                val washed = appearance.artistPageTint && appearance.artistShade == com.opentune.data.settings.ArtistShade.LIGHT
-                if (washed) Box(Modifier.fillMaxSize().pageBleed().recordPageBackdrop().coverWash(rememberCoverTint(photo), photo, com.opentune.ui.LocalPageBleed.current))
-                else com.opentune.ui.components.PlainPageBackdrop()
-                // As wide as the window on a wide one, its rows padded back into the page, so
-                // the photo across the top can run on under the rail without being clipped.
-                LazyColumn(state = listState, contentPadding = com.opentune.ui.rememberBleedPadding(contentPadding),
-                    modifier = Modifier.fillMaxSize().pageBleed(),
-                    overscrollEffect = band) {
-                    item(key = "hero", contentType = "hero") { ArtistHero(browseId, page, photo, listState, actions, band) }
-                    if (page == null) {
-                        item(key = "latest-placeholder") {
-                            Placeholder(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(LATEST_CARD_HEIGHT), MaterialTheme.shapes.large)
-                        }
-                        item(key = "top-placeholder") { SectionHeader("Top songs") }
-                        items(4, key = { "song-placeholder:$it" }) { SongRowPlaceholder() }
-                        return@LazyColumn
-                    }
-                    latestRelease(page.sections)?.let { release ->
-                        item(key = "latest", contentType = "latest") {
-                            LatestReleaseCard(release, onOpen = { onItemClick(release.item) }, Modifier.padding(top = 8.dp))
-                        }
-                    }
-                    if (page.songs.isNotEmpty()) {
-                        item(key = "top", contentType = "top") {
-                            TopSongs(
-                                page,
-                                actions,
-                                onShowAll = page.moreSongsBrowseId?.let { id -> { onItemClick(ShelfItem("Top songs", page.name.orEmpty(), null, null, id)) } },
-                            )
-                        }
-                    }
-                    page.sections.forEachIndexed { i, shelf ->
-                        item(key = "shelf:$i:${shelf.title}", contentType = "shelf") {
-                            ArtistShelf(shelf, onItemClick, onShowAll = if (shelf.moreBrowseId != null) ({ onShowAll(shelf) }) else null)
-                        }
-                    }
-                    val about = page.description?.takeIf { it.isNotBlank() }
-                    if (about != null || page.subscriberCountText != null || page.monthlyListenerCount != null) {
-                        item(key = "about", contentType = "about") {
-                            AboutArtist(about, page.subscriberCountText, page.monthlyListenerCount)
-                        }
-                    }
-                    item(key = "end") { Spacer(Modifier.height(16.dp)) }
+        GlassPage(
+            Modifier.fillMaxSize(),
+            overlay = {
+                CollapsingBar(page?.name.orEmpty(), listState, onBack) {
+                    GlassIconButton(
+                        Icons.Rounded.Share,
+                        "Share",
+                        onClick = { ListShare.shareList(context, page?.name ?: "Artist", browseId) },
+                        size = 48.dp,
+                    )
                 }
-              }
+            },
+        ) {
+            val band = com.opentune.ui.components.rememberRubberBand()
+            LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize(), overscrollEffect = band) {
+                item(key = "hero", contentType = "hero") { ArtistHero(browseId, page, photo, listState, actions, band) }
+                if (page == null) {
+                    item(key = "latest-placeholder") {
+                        Placeholder(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(LATEST_CARD_HEIGHT), MaterialTheme.shapes.large)
+                    }
+                    item(key = "top-placeholder") { SectionHeader("Top songs") }
+                    items(4, key = { "song-placeholder:$it" }) { SongRowPlaceholder() }
+                    return@LazyColumn
+                }
+                latestRelease(page.sections)?.let { release ->
+                    item(key = "latest", contentType = "latest") {
+                        LatestReleaseCard(release, onOpen = { onItemClick(release.item) }, Modifier.padding(top = 8.dp))
+                    }
+                }
+                if (page.songs.isNotEmpty()) {
+                    item(key = "top", contentType = "top") {
+                        TopSongs(
+                            page,
+                            actions,
+                            onShowAll = page.moreSongsBrowseId?.let { id -> { onItemClick(ShelfItem("Top songs", page.name.orEmpty(), null, null, id)) } },
+                        )
+                    }
+                }
+                page.sections.forEachIndexed { i, shelf ->
+                    item(key = "shelf:$i:${shelf.title}", contentType = "shelf") {
+                        ArtistShelf(shelf, onItemClick, onShowAll = if (shelf.moreBrowseId != null) ({ onShowAll(shelf) }) else null)
+                    }
+                }
+                val about = page.description?.takeIf { it.isNotBlank() }
+                if (about != null || page.subscriberCountText != null || page.monthlyListenerCount != null) {
+                    item(key = "about", contentType = "about") {
+                        AboutArtist(about, page.subscriberCountText, page.monthlyListenerCount)
+                    }
+                }
+                item(key = "end") { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
-}
-
-/**
- * Shares the page's wash with the bar over it, while the wash is on: the
- * same colours the page's own [coverWash] paints — its tint, mixed against
- * this page's deep shade — so the bar's frost is the page's backdrop, not
- * a flat guess at it. Provides nothing when the wash is off.
- */
-@Composable
-private fun ArtistWashProvider(washed: Boolean, photo: String?, content: @Composable () -> Unit) {
-    val tint = rememberCoverTint(photo)
-    val glow = rememberPageGlow(tint, photo)
-    val wash = if (washed) com.opentune.ui.components.PageWash(tint, MaterialTheme.colorScheme.background, glow) else null
-    androidx.compose.runtime.CompositionLocalProvider(com.opentune.ui.components.LocalPageWash provides wash, content = content)
 }
 
 /**
@@ -333,39 +294,25 @@ private fun ArtistTint(photoUrl: String?, content: @Composable () -> Unit) {
  * scroll, so it slides away slower than the page, unless animation is reduced.
  */
 @Composable
-internal fun ArtistHero(browseId: String, page: ArtistPage?, photo: String?, listState: LazyListState, actions: SongActions, band: com.opentune.ui.components.RubberBandOverscroll? = null) {
+private fun ArtistHero(browseId: String, page: ArtistPage?, photo: String?, listState: LazyListState, actions: SongActions, band: com.opentune.ui.components.RubberBandOverscroll? = null) {
     val ui by AppSettings.ui.collectAsState()
     val still = ui.reduceAnimation
     val background = MaterialTheme.colorScheme.background
     // Apple Music's header for the artist, when it has one: a sharper photo, and
     // for some a looping video. YouTube's photo shows until (and unless) it comes.
     val name = page?.name
-    val apple = remember(name, photo) { name?.let { com.opentune.data.covers.AppleArtistArtRepository.cached(it, browseId) } }
+    val apple = remember(name) { name?.let { com.opentune.data.covers.AppleArtistArtRepository.cached(it) } }
     val shown = photo
     // The clip only where moving pictures are welcome and data is free.
     val video = apple?.videoUrl?.takeIf { apple?.heroUrl == shown && !still && !AppSettings.onMeteredNetwork() }
     val drift: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
         if (!still && listState.firstVisibleItemIndex == 0) translationY = listState.firstVisibleItemScrollOffset * PARALLAX
     }
-    val poster = posterLayout()
-    // The photo is recorded on its own, as it is drawn (drifting, stretched by a pull, fading
-    // into the page), and the name and buttons are drawn beside that box, not inside it, so
-    // the buttons' glass bends the photo and the page's wash under it (see PageButtons.kt).
-    val picture = rememberLayerBackdrop()
-    val behind = rememberHeaderBackdrop(picture)
-    // The photo's accent, as the page's own (see ArtistTint), for Settings › Page buttons › Accent colour.
-    val accent = PageAccent(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
-    Box(Modifier.fillMaxWidth()) {
-        // The height of a full-screen playlist cover, so the photo takes
-        // the same share of the screen as the covers on the other pages;
-        // the Poster layout gives it more, with the name low over it.
-        val photoHeight = collectionHeroHeight(if (poster) POSTER_HERO_FRACTION else ARTIST_HERO_FRACTION)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Square on a phone; on a wide window it would be a wall, so it stops growing.
+        val photoHeight = min(maxWidth, MAX_PHOTO_HEIGHT)
         Box(
             Modifier
-                // On a wide window the photo runs on under the rail to the window's edges (the
-                // list is laid out as wide); the name and buttons over it stay over the page.
-                .pageBleed()
-                .recordHeaderPicture(picture, behind)
                 // Pulled down at the top, the photo stays at the top of the screen and grows to
                 // fill the room; the name and buttons move down over more of it.
                 .pinnedToTop(band)
@@ -387,12 +334,12 @@ internal fun ArtistHero(browseId: String, page: ArtistPage?, photo: String?, lis
                     shown,
                     Modifier.fillMaxSize().graphicsLayer(drift),
                     shape = RectangleShape,
-                    placeholder = ImageVector.vectorResource(AppIcons.Person),
+                    placeholder = Icons.Filled.Person,
                 )
                 if (video != null) ArtistVideo(video, Modifier.fillMaxSize().graphicsLayer(drift))
                 // The lower part goes soft as it nears the page: a blurred copy of the
                 // photo, faded in from about halfway down, under the fade to the page.
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && video == null && !ui.reduceBlur) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && video == null) {
                     Artwork(
                         shown,
                         Modifier
@@ -411,29 +358,10 @@ internal fun ArtistHero(browseId: String, page: ArtistPage?, photo: String?, lis
         }
         // Keeps the status bar readable over a bright photo, in whichever way the theme draws it.
         Box(
-            Modifier.pageBleed().graphicsLayer { translationY = -(band?.pull ?: 0f) }.fillMaxWidth().height(120.dp)
+            Modifier.graphicsLayer { translationY = -(band?.pull ?: 0f) }.fillMaxWidth().height(120.dp)
                 .background(Brush.verticalGradient(listOf(background.copy(alpha = 0.5f), background.copy(alpha = 0f)))),
         )
-        if (poster) {
-            // The name large at the left over the photo's foot, "ARTIST · 3 RELEASES" under it,
-            // then Play and Shuffle as two wide glass pills.
-            HeaderButtonsScope(behind, accent) { Column(
-                Modifier.fillMaxWidth().padding(top = (photoHeight - POSTER_NAME_OVERLAP).coerceAtLeast(0.dp)).padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                if (page == null) Placeholder(Modifier.width(220.dp).height(52.dp))
-                else ArtistNameOrSignature(page.name.orEmpty(), start = true)
-                val releases = page?.sections.orEmpty().sumOf { shelf -> shelf.items.count { it.browseId?.startsWith("MPRE") == true } }
-                PosterCaps(
-                    listOfNotNull(com.opentune.ui.theme.tr("Artist"), releases.takeIf { it > 0 }?.let { com.opentune.i18n.Tr.f("{0} releases", it) }).joinToString(" · "),
-                    Modifier.padding(top = 14.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                )
-                PosterArtistButtons(browseId, page, actions, Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp))
-            } }
-            return@Box
-        }
-        HeaderButtonsScope(behind, accent) { Column(
+        Column(
             Modifier.fillMaxWidth().padding(top = (photoHeight - NAME_OVERLAP).coerceAtLeast(0.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -443,26 +371,7 @@ internal fun ArtistHero(browseId: String, page: ArtistPage?, photo: String?, lis
                 ArtistNameOrSignature(page.name.orEmpty())
             }
             HeroButtons(browseId, page, actions, Modifier.padding(top = 18.dp, bottom = 12.dp))
-        } }
-    }
-}
-
-/** The Poster layout's buttons: Play and Shuffle as two wide glass pills, and Follow in a round one. */
-@Composable
-private fun PosterArtistButtons(browseId: String, page: ArtistPage?, actions: SongActions, modifier: Modifier = Modifier) {
-    val songs = page?.songs.orEmpty()
-    val enabled = songs.isNotEmpty()
-    val name = page?.name
-    val haptics = rememberHaptics()
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        PosterPill(com.opentune.ui.theme.tr("Play"), ImageVector.vectorResource(AppIcons.PlayArrow), enabled, {
-            haptics.pattern(Haptics.Pattern.PLAY)
-            actions.playAll(songs, 0, false, name)
-        }, Modifier.weight(1f))
-        PosterPill(com.opentune.ui.theme.tr("Shuffle"), ImageVector.vectorResource(AppIcons.Shuffle), enabled, {
-            actions.playAll(songs, 0, true, name)
-        }, Modifier.weight(1f))
-        FollowButton(browseId, page, Modifier.size(POSTER_ROUND))
+        }
     }
 }
 
@@ -490,7 +399,7 @@ private fun HeroButtons(browseId: String, page: ArtistPage?, actions: SongAction
                 .background(colors.onSurface)
                 .then(
                     if (enabled) {
-                        Modifier.pressable(shape = CircleShape, onClick = {
+                        Modifier.pressable({
                             haptics.pattern(Haptics.Pattern.PLAY)
                             actions.playAll(songs, 0, false, name)
                         })
@@ -500,7 +409,7 @@ private fun HeroButtons(browseId: String, page: ArtistPage?, actions: SongAction
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(ImageVector.vectorResource(AppIcons.PlayArrow), "Play", Modifier.size(40.dp), tint = colors.background)
+            Icon(Icons.Rounded.PlayArrow, "Play", Modifier.size(40.dp), tint = colors.background)
         }
         FollowButton(browseId, page, Modifier.size(SIDE_BUTTON))
     }
@@ -520,33 +429,28 @@ private fun FollowButton(browseId: String, page: ArtistPage?, modifier: Modifier
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { }
     val label = if (following) "Following. Tap to stop new release alerts" else "Follow for new releases"
-    // Filled with the accent (Settings › Page buttons), the star is the fill's ink either way: filled says following.
-    val accentFace = com.opentune.ui.components.LocalPageAccent.current != null
-    val ink = pageButtonInk()
     Box(
         modifier
-            .pageButtonFace(CircleShape)
+            .glass(CircleShape)
+            .clip(CircleShape)
             .clickable(enabled = page != null, onClickLabel = label) {
                 if (page == null) return@clickable
-                // Signed in, this subscribes or unsubscribes on YouTube Music too (ArtistSync).
                 if (following) {
                     haptics.pattern(Haptics.Pattern.OFF)
-                    com.opentune.data.releases.ArtistSync.setFollowed(context, browseId, page.name ?: "Artist", page.thumbnailUrl, on = false)
+                    NewReleases.unfollow(context, browseId)
                 } else {
                     haptics.pattern(Haptics.Pattern.LIKE)
-                    com.opentune.data.releases.ArtistSync.setFollowed(context, browseId, page.name ?: "Artist", page.thumbnailUrl, on = true) {
-                        NewReleases.follow(context, browseId, page)
-                    }
+                    NewReleases.follow(context, browseId, page)
                     if (!NewReleases.canNotify(context)) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            if (following) ImageVector.vectorResource(AppIcons.Star) else ImageVector.vectorResource(AppIcons.StarBorder),
+            if (following) Icons.Rounded.Star else Icons.Rounded.StarBorder,
             label,
             Modifier.size(24.dp),
-            tint = if (following && !accentFace) MaterialTheme.colorScheme.primary else ink,
+            tint = if (following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -571,7 +475,7 @@ private fun LatestReleaseCard(release: LatestRelease, onOpen: () -> Unit, modifi
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(item.thumbnailUrl.artworkAt(CARD_ART_PX), Modifier.size(96.dp), MaterialTheme.shapes.medium, placeholder = ImageVector.vectorResource(AppIcons.Album))
+        Artwork(item.thumbnailUrl.artworkAt(CARD_ART_PX), Modifier.size(96.dp), MaterialTheme.shapes.medium, placeholder = Icons.Filled.Album)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             if (release.line.isNotEmpty()) {
                 Text(release.line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -591,7 +495,7 @@ private fun LatestReleaseCard(release: LatestRelease, onOpen: () -> Unit, modifi
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (saved) ImageVector.vectorResource(AppIcons.Check) else ImageVector.vectorResource(AppIcons.Add),
+                if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
                 if (saved) "Remove from library" else "Save to library",
                 Modifier.size(24.dp),
                 tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -609,24 +513,15 @@ private fun TopSongs(page: ArtistPage, actions: SongActions, onShowAll: (() -> U
     val songs = page.songs
     val columns = remember(songs) { songs.indices.chunked(SONGS_PER_COLUMN) }
     val rowState = rememberLazyListState()
-    val spread = com.opentune.ui.currentPageSpread() != com.opentune.ui.PageSpread.PHONE
     Column {
         SectionHeader("Top songs", action = onShowAll?.let { { ShowAll(it) } })
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // On a large screen two columns stand side by side where there's room for both,
-        // rather than one column of rows stretched across the page.
-        val share = when {
-            columns.size <= 1 -> 1f
-            spread && maxWidth >= WIDE_COLUMNS_MIN -> WIDE_COLUMN_WIDTH
-            else -> COLUMN_WIDTH
-        }
         LazyRow(
             state = rowState,
             flingBehavior = rememberSnapFlingBehavior(rowState, snapPosition = SnapPosition.Start),
             modifier = Modifier.fillMaxWidth(),
         ) {
             items(columns.size, key = { it }) { c ->
-                Column(Modifier.fillParentMaxWidth(share)) {
+                Column(Modifier.fillParentMaxWidth(if (columns.size > 1) COLUMN_WIDTH else 1f)) {
                     columns[c].forEach { i ->
                         val song = songs[i]
                         SongListItem(
@@ -643,13 +538,8 @@ private fun TopSongs(page: ArtistPage, actions: SongActions, onShowAll: (() -> U
                 }
             }
         }
-        }
     }
 }
-
-/** Top songs' column on a large screen: just under half the row, so the next pair peeks in. */
-private const val WIDE_COLUMN_WIDTH = 0.47f
-private val WIDE_COLUMNS_MIN = 640.dp
 
 /** One of the page's rows: Albums, Singles & EPs, Featured on, playlists, related artists. */
 @Composable
@@ -664,7 +554,7 @@ private fun ArtistShelf(shelf: HomeShelf, onItemClick: (ShelfItem) -> Unit, onSh
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(shelf.items) { item ->
-                ItemCard(item.title, item.subtitle, item.thumbnailUrl, item.type(), onClick = { onItemClick(item) }, width = SHELF_CARD_WIDTH, explicit = item.explicit, menu = item.cardMenu(), opens = item.opens())
+                ItemCard(item.title, item.subtitle, item.thumbnailUrl, item.type(), onClick = { onItemClick(item) }, width = SHELF_CARD_WIDTH, explicit = item.explicit, menu = item.cardMenu())
             }
         }
     }
@@ -707,8 +597,8 @@ private fun AboutArtist(description: String?, subscribers: String?, monthly: Str
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                subscribers?.let { CountPill(ImageVector.vectorResource(AppIcons.Person), it) }
-                monthly?.let { CountPill(ImageVector.vectorResource(AppIcons.GraphicEq), it) }
+                subscribers?.let { CountPill(Icons.Rounded.Person, it) }
+                monthly?.let { CountPill(Icons.Rounded.GraphicEq, it) }
             }
         }
     }
@@ -762,7 +652,7 @@ fun ArtistItemsScreen(
                             }
                         }
                         cards.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                            MessageState(ImageVector.vectorResource(AppIcons.LibraryMusic), "Nothing to show here")
+                            MessageState(Icons.Rounded.LibraryMusic, "Nothing to show here")
                         }
                         else -> items(cards) { item ->
                             ItemCard(
@@ -772,7 +662,6 @@ fun ArtistItemsScreen(
                                 width = Dp.Unspecified,
                                 explicit = item.explicit,
                                 menu = item.cardMenu(),
-                                opens = item.opens(),
                             )
                         }
                     }
@@ -849,11 +738,7 @@ private val PHOTO_FADE = Brush.verticalGradient(
     1f to Color.Transparent,
 )
 
-/** The share of the screen's height the photo takes, the same as a full-screen playlist cover. */
-private const val ARTIST_HERO_FRACTION = 0.68f
-/** The Poster layout's photo: most of the screen, the name over its foot. */
-private const val POSTER_HERO_FRACTION = 0.74f
-private val POSTER_NAME_OVERLAP = 150.dp
+private val MAX_PHOTO_HEIGHT = 480.dp
 /** How far up the name sits into the photo's fade. */
 private val NAME_OVERLAP = 76.dp
 private val SIDE_BUTTON = 56.dp

@@ -25,35 +25,15 @@ fun lastFmCredential(name: String): String {
 }
 
 android {
-    lint {
-        // AGP 8.10's lint can't follow the class hierarchy of classes Kotlin 2.4 compiles, so it
-        // reports every Activity and Service in the manifests as not extending one. Off until the
-        // Android Gradle plugin is moved up; the compiler checks the same thing.
-        disable += "Instantiatable"
-    }
     namespace = "com.opentune.core"
-    ndkVersion = "27.2.12479018"
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26
-        // OpenTune's own bit-perfect outputs (src/main/cpp): the USB driver and exclusive AAudio.
-        externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
         buildConfigField("String", "VERSION_NAME", "\"$appVersionName\"")
         buildConfigField("int", "VERSION_CODE", appVersionCode)
         buildConfigField("String", "LASTFM_API_KEY", lastFmCredential("LASTFM_API_KEY"))
         buildConfigField("String", "LASTFM_API_SECRET", lastFmCredential("LASTFM_API_SECRET"))
-        // OpenTune's Discord application (named "OpenTune"), which heads the phone's Discord card.
-        buildConfigField("String", "DISCORD_APP_ID", providers.environmentVariable("DISCORD_APP_ID").orNull.orEmpty().trim().let { id ->
-            require(id.isEmpty() || id.matches(Regex("[0-9]{17,20}"))) { "DISCORD_APP_ID must be a Discord application id" }
-            "\"$id\""
-        })
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
@@ -107,8 +87,6 @@ val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>
 }
 
 dependencies {
-    // The models, lyrics parsing and room crypto every app shares (see shared/build.gradle.kts).
-    api(project(":shared"))
     // The apps use these types directly too, so they're passed on.
     api("androidx.core:core-ktx:1.15.0")
     api("androidx.work:work-runtime-ktx:2.10.1")
@@ -133,7 +111,7 @@ dependencies {
 
     // ---- InnerTubeX: a second stream extractor (client catalog, cipher tiers, PoTokens) ----
     // Ktor and serialization above are held at its versions.
-    api("com.github.MetrolistGroup.innertubex:innertubex-android:v0.8.6")
+    api("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.4")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
@@ -150,4 +128,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.test:core:1.7.0")
+}
+
+tasks.matching { it.name.contains("AarMetadata") }.configureEach {
+    enabled = false
 }

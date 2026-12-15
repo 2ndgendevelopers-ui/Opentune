@@ -17,6 +17,7 @@ class PoTokenGenerator(context: Context) {
 
     private val webViewSupported by lazy { runCatching { CookieManager.getInstance() }.isSuccess }
     private var webViewBadImpl = false // whether the system has a bad WebView implementation
+    private var consecutiveRendererCrashes = 0
 
     private val webPoTokenGenLock = Mutex()
     private var webPoTokenSessionId: String? = null
@@ -32,7 +33,9 @@ class PoTokenGenerator(context: Context) {
 
         return try {
             withTimeout(POTOKEN_TIMEOUT_MS) {
-                getWebClientPoToken(videoId, sessionId, forceRecreate = false)
+                getWebClientPoToken(videoId, sessionId, forceRecreate = false).also {
+                    consecutiveRendererCrashes = 0
+                }
             }
         } catch (e: TimeoutCancellationException) {
             // The WebView's sandboxed process can be culled by the OS (storage pressure, low
@@ -47,6 +50,18 @@ class PoTokenGenerator(context: Context) {
         } catch (e: BadWebViewException) {
             TrackLog.e(TAG, "Could not obtain PO token because WebView is unavailable")
             webViewBadImpl = true
+            null
+        } catch (e: RenderProcessGoneException) {
+            consecutiveRendererCrashes++
+            TrackLog.e(TAG, "PO token WebView renderer gone (crashes=$consecutiveRendererCrashes, didCrash=${e.didCrash})")
+            if (consecutiveRendererCrashes >= MAX_RENDERER_CRASHES) {
+                webViewBadImpl = true
+            }
+            clearGenerator()
+            null
+        } catch (e: PoTokenException) {
+            TrackLog.w(TAG, "PO token generation failed (${e.message}); proceeding without PoToken")
+            clearGenerator()
             null
         } catch (e: Exception) {
             TrackLog.e(TAG, "PO token generation failed type=${e::class.simpleName ?: "unknown"}")
@@ -78,6 +93,7 @@ class PoTokenGenerator(context: Context) {
         // 8s leaves slack for a slow device without making the user wait too long before the
         // fallback chain (ANDROID_VR, etc.) takes over when the WebView hangs.
         const val POTOKEN_TIMEOUT_MS = 8_000L
+        const val MAX_RENDERER_CRASHES = 2
     }
 
     /**
@@ -134,14 +150,16 @@ class PoTokenGenerator(context: Context) {
         val playerPot = try {
             poTokenGenerator.generatePoToken(videoId)
         } catch (throwable: Throwable) {
-            if (hasBeenRecreated) {
-                // the poTokenGenerator has just been recreated (and possibly this is already the
-                // second time we try), so there is likely nothing we can do
+            if (hasBeenRecreated || (throwable is RenderProcessGoneException && consecutiveRendererCrashes + 1 >= MAX_RENDERER_CRASHES)) {
+                // the poTokenGenerator has just been recreated (or renderer crashed repeatedly)
                 throw throwable
             } else {
                 // retry, this time recreating the [webPoTokenGenerator] from scratch;
                 // this might happen for example if the app goes in the background and the WebView
                 // content is lost
+                if (throwable is RenderProcessGoneException) {
+                    consecutiveRendererCrashes++
+                }
                 TrackLog.e(TAG, "PO-token generation failed; recreating WebView")
                 return getWebClientPoToken(videoId = videoId, sessionId = sessionId, forceRecreate = true)
             }

@@ -5,8 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -14,9 +12,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -28,9 +23,6 @@ import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Only OpenTune's own add-on servers receive proofs. No APK-wide shared secret.
@@ -43,49 +35,28 @@ object FirstPartyAddonAuth {
     const val ORIGIN = "https://addon-opentune.rethinknow.in"
     /** The same add-on as a Cloudflare Worker, where it ran first. */
     const val WORKER_ORIGIN = "https://opentune-lossless-addon.create-a-new-site-with-sites.workers.dev"
-    /** AerTune, the project's own lossless source; it verifies devices the same way. */
-    const val AERTUNE_ORIGIN = "https://aertune.aerluc.workers.dev"
-    val ORIGINS = listOf(ORIGIN, WORKER_ORIGIN, AERTUNE_ORIGIN)
-    /**
-     * Whether [base] is AerTune's own service, under whatever personal key or
-     * path the link carries: the one add-on the UI may call official. A name
-     * alone proves nothing (any manifest may claim it), the origin is the proof.
-     */
-    fun isAerTune(base: String): Boolean = runCatching { AddonProtocol.url(base) }.getOrNull()
-        ?.let { it.scheme == "https" && it.host == AERTUNE_ORIGIN.removePrefix("https://") } == true
+    val ORIGINS = listOf(ORIGIN, WORKER_ORIGIN)
     private val HOSTS = ORIGINS.map { it.removePrefix("https://") }.toSet()
     private const val ALIAS = "opentune.addon.attestation.v1"
     /** The Worker keeps the key and session made before there were two servers. */
     private fun aliasFor(origin: String) = if (origin == WORKER_ORIGIN) ALIAS else "$ALIAS.${origin.removePrefix("https://")}"
-    private val mutexes = ConcurrentHashMap<String, Mutex>()
+    private val mutex = Mutex()
     private lateinit var dir: File
     private val http by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(25, TimeUnit.SECONDS).build() }
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    private val blockedUntil = ConcurrentHashMap<String, Long>()
-    private val blockedReason = ConcurrentHashMap<String, String>()
+    private val blockedUntil = HashMap<String, Long>()
+    private val blockedReason = HashMap<String, String>()
     fun init(context: Context) { dir = context.noBackupFilesDir }
     private fun fileFor(origin: String) = File(dir, if (origin == WORKER_ORIGIN) "addon-device-session.json" else "addon-device-session-${origin.removePrefix("https://")}.json")
     fun protects(url: okhttp3.HttpUrl): Boolean = url.scheme == "https" && url.host in HOSTS && url.port == 443 &&
-            !url.encodedPath.endsWith("/manifest.json") && !url.encodedPath.endsWith("/health") && url.encodedPath != "/"
+        !url.encodedPath.endsWith("/manifest.json") && !url.encodedPath.endsWith("/health") && url.encodedPath != "/"
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     private fun sha(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     private fun sign(alias: String, value: String): String = Signature.getInstance("SHA256withECDSA").run {
         initSign(store.getKey(alias, null) as java.security.PrivateKey); update(value.toByteArray(Charsets.UTF_8)); b64(sign())
     }
-    /** Cancellable even while an enrollment server is stalled. */
-    internal suspend fun call(request: Request, client: OkHttpClient = http): JSONObject = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { continuation.resumeWithException(e) }
-            override fun onResponse(call: Call, response: Response) {
-                try { continuation.resume(response.use { parseReply(request, it) }) }
-                catch (e: Exception) { continuation.resumeWithException(e) }
-            }
-        })
-    }
-    private fun parseReply(request: Request, response: Response): JSONObject {
+    private fun call(request: Request): JSONObject = http.newCall(request).execute().use { response ->
         val source = response.body?.source() ?: throw IOException("Empty verification response")
         source.request(80_001); if (source.buffer.size > 80_000) throw IOException("Invalid verification response")
         val data = runCatching { JSONObject(source.readUtf8()) }.getOrElse { throw IOException("Device verification is unavailable") }
@@ -93,21 +64,21 @@ object FirstPartyAddonAuth {
             val stage = when (request.url.encodedPath) {
                 "/auth/challenge" -> "Verification challenge"
                 "/auth/enroll" -> "Device enrollment"
-                else -> "NepTune verification"
+                else -> "OpenTune verification"
             }
             val code = data.optString("code").takeIf { it.matches(Regex("[A-Z0-9_]{3,64}")) }
             throw VerificationFailure("$stage failed (HTTP ${response.code}${code?.let { "; $it" }.orEmpty()}); retry on a supported, locked device")
         }
-        return data
+        data
     }
     private fun post(origin: String, path: String, body: String) = Request.Builder().url(origin + path).post(body.toRequestBody("application/json".toMediaType())).build()
-    private suspend fun session(origin: String): JSONObject {
-        check(::dir.isInitialized) { "NepTune verification has not initialized" }
+    private fun session(origin: String): JSONObject {
+        check(::dir.isInitialized) { "OpenTune verification has not initialized" }
         val file = fileFor(origin)
         val alias = aliasFor(origin)
         val old = runCatching { JSONObject(file.readText()) }.getOrNull()
         if (old != null && old.optLong("expires") > System.currentTimeMillis() + old.optLong("offset") + 60_000 && store.containsAlias(alias)) return old
-        if (System.currentTimeMillis() < (blockedUntil[origin] ?: 0L)) throw VerificationFailure("${blockedReason[origin] ?: "NepTune device verification failed"}; retry in a minute")
+        if (System.currentTimeMillis() < (blockedUntil[origin] ?: 0L)) throw VerificationFailure("${blockedReason[origin] ?: "OpenTune device verification failed"}; retry in a minute")
         try {
             val challenge = call(Request.Builder().url("$origin/auth/challenge").build())
             val offset = challenge.getLong("serverTime") - System.currentTimeMillis()
@@ -127,17 +98,14 @@ object FirstPartyAddonAuth {
             val temporary = File(file.parentFile, file.name + ".tmp")
             temporary.writeText(result.toString()); check(temporary.renameTo(file))
             return result
-        } catch (e: CancellationException) {
-            // Skipping a song or a lookup deadline is not a failed device proof.
-            throw e
         } catch (e: Exception) {
             blockedUntil[origin] = System.currentTimeMillis() + 60_000
             val reason = when (e) {
                 is VerificationFailure -> e.message.orEmpty()
-                is java.net.SocketTimeoutException -> "NepTune verification timed out; retry on a working connection"
-                is java.net.UnknownHostException -> "Cannot reach NepTune verification; check your connection or DNS"
+                is java.net.SocketTimeoutException -> "OpenTune verification timed out; retry on a working connection"
+                is java.net.UnknownHostException -> "Cannot reach OpenTune verification; check your connection or DNS"
                 is java.security.GeneralSecurityException -> "Android could not create the hardware verification key; a supported, locked device is required"
-                else -> "NepTune device verification failed; use the official build on a supported, locked device"
+                else -> "OpenTune device verification failed; use the official build on a supported, locked device"
             }
             blockedReason[origin] = reason
             throw VerificationFailure(reason, e)
@@ -145,8 +113,8 @@ object FirstPartyAddonAuth {
     }
     suspend fun authorize(request: Request, body: String = ""): Request = withContext(Dispatchers.IO) {
         val origin = "https://${request.url.host}"
-        require(request.url.scheme == "https" && request.url.port == 443 && origin in ORIGINS) { "Device proofs cannot leave NepTune's source" }
-        mutexes.computeIfAbsent(origin) { Mutex() }.withLock {
+        require(request.url.scheme == "https" && request.url.port == 443 && origin in ORIGINS) { "Device proofs cannot leave OpenTune's source" }
+        mutex.withLock {
             val alias = aliasFor(origin)
             val session = session(origin)
             val token = session.getString("session")
@@ -159,27 +127,15 @@ object FirstPartyAddonAuth {
                 .header("X-OpenTune-Nonce", nonce).header("X-OpenTune-Signature", sign(alias, canonical)).build()
         }
     }
-    /** The first-party origin that answered a pairing's info, kept for its approval. */
-    private val pairingOrigins = mutableMapOf<String, String>()
-
     suspend fun pairingInfo(id: String): JSONObject {
         require(id.matches(Regex("[A-Za-z0-9_-]{43}")))
-        // A pairing lives at exactly one first-party origin: ask each in
-        // turn until one knows it, and remember which for the approval.
-        var failure: Exception? = null
-        for (origin in ORIGINS) {
-            try {
-                val request = authorize(Request.Builder().url("$origin/auth/web/info?id=$id").build())
-                val info = withContext(Dispatchers.IO) { call(request) }
-                if (info.optBoolean("ok")) { pairingOrigins[id] = origin; return info }
-            } catch (e: Exception) { failure = e }
-        }
-        throw failure ?: IllegalStateException("Browser request has expired")
+        val request = authorize(Request.Builder().url("$ORIGIN/auth/web/info?id=$id").build())
+        return withContext(Dispatchers.IO) { call(request).also { check(it.optBoolean("ok")) { "Browser request has expired" } } }
     }
     suspend fun approveBrowser(id: String) {
         require(id.matches(Regex("[A-Za-z0-9_-]{43}")))
         val body = JSONObject().put("id", id).toString()
-        val request = authorize(post(pairingOrigins[id] ?: ORIGIN, "/auth/web/approve", body), body)
+        val request = authorize(post(ORIGIN, "/auth/web/approve", body), body)
         withContext(Dispatchers.IO) { call(request).also { check(it.optBoolean("ok")) { "Browser approval failed" } } }
     }
 }

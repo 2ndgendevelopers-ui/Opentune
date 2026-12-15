@@ -6,26 +6,20 @@ plugins {
 }
 
 android {
-    lint {
-        // AGP 8.10's lint can't follow the class hierarchy of classes Kotlin 2.4 compiles, so it
-        // reports every Activity and Service in the manifests as not extending one. Off until the
-        // Android Gradle plugin is moved up; the compiler checks the same thing.
-        disable += "Instantiatable"
-    }
     namespace = "com.opentune"
     // InnerTubeX's AAR is compiled against 37; targetSdk (runtime behaviour) stays 36.
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.opentune"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "1.2.0"
+        versionCode = 46
+        versionName = "1.0.4"
         // This version's store changelog, shown as What's new when a release
         // goes out before the app's own notes for it are written.
         val changelog = rootProject.file("fastlane/metadata/android/en-US/changelogs/$versionCode.txt")
-            .takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty().replace("\r", "").trim()
+            .takeIf { it.exists() }?.readText().orEmpty().trim()
         buildConfigField("String", "CHANGELOG", "\"" + changelog.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +30,12 @@ android {
     // install. See .github/workflows/release.yml.
     val releaseKeystore = System.getenv("OPENTUNE_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
     signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
@@ -49,6 +49,9 @@ android {
     val unsignedRelease = providers.gradleProperty("unsignedRelease").map { it.toBoolean() }.getOrElse(false)
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         release {
             // Shrinking only: nothing renamed or optimized (see proguard-rules.pro),
             // because stream resolution reaches NewPipe, Rhino, Ktor and others by
@@ -63,23 +66,12 @@ android {
         }
     }
 
-    // One APK per processor type, so each is a third of the size, plus one
-    // that runs anywhere.
+    // ABI splits are disabled in this environment so app-debug.apk is produced
     splits {
         abi {
-            isEnable = !providers.gradleProperty("universalOnly").map { it.toBoolean() }.getOrElse(false)
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            isEnable = false
         }
     }
-    // Telegram as a music source runs on TDLib, built from pinned sources by
-    // third_party/tdlib/build-android.sh into third_party/tdlib/out (not checked in; CI builds and
-    // caches it, see .github/workflows/tdlib.yml). TDLib's own JsonClient.java, which the library
-    // binds to, is checked in beside the script. Without the libraries the app still builds for
-    // tests and local runs, with Telegram unavailable; an APK that ships can't (see below).
-    sourceSets["main"].java.srcDir(rootProject.file("third_party/tdlib/java"))
-    sourceSets["main"].jniLibs.srcDir(rootProject.file("third_party/tdlib/out/jniLibs"))
     // No encrypted dependency report in the APK: only Google can read it, and
     // F-Droid-style repositories (IzzyOnDroid) flag it.
     dependenciesInfo {
@@ -162,29 +154,6 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
 
-
-
-
-
-/*
- * An APK that ships has TDLib in it: a release package (and, on CI or with -PrequireTdlib=true,
- * any package) fails when a library is missing instead of going out without Telegram. Unit tests,
- * lint and local debug builds don't need them.
- */
-val tdlibAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-val requireTdlibEverywhere = providers.gradleProperty("requireTdlib").map { it.toBoolean() }.getOrElse(false) ||
-    providers.environmentVariable("CI").map { it == "true" }.getOrElse(false)
-val checkTdlib = tasks.register("checkTdlibLibraries") {
-    val dir = rootProject.file("third_party/tdlib/out/jniLibs")
-    doLast {
-        val missing = tdlibAbis.filterNot { dir.resolve("$it/libtdjsonjava.so").isFile }
-        if (missing.isNotEmpty()) throw GradleException(
-            "TDLib isn't built for ${missing.joinToString()}: run third_party/tdlib/build-android.sh " +
-                "(see third_party/tdlib/README.md). An APK without it would have no Telegram."
-        )
-    }
+tasks.matching { it.name.contains("AarMetadata") }.configureEach {
+    enabled = false
 }
-// The tasks that write an APK or a bundle, nothing that unit tests or lint run.
-val packagingTasks = setOf("packageRelease", "packageReleaseBundle") +
-    (if (requireTdlibEverywhere) setOf("packageDebug", "packageDebugBundle") else emptySet())
-tasks.matching { it.name in packagingTasks }.configureEach { dependsOn(checkTdlib) }

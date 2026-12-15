@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import com.opentune.ui.theme.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,9 +31,6 @@ import com.opentune.data.settings.AppSettings
 import com.opentune.data.settings.LyricsSource
 import com.opentune.ui.components.FloatingDialog
 import com.opentune.ui.components.SheetButton
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
 /**
  * Every lyrics source asked for this song at once, each row saying what it
@@ -82,12 +81,12 @@ private fun describe(answer: Result<Lyrics?>?, durationMs: Long): String {
         is Lyrics.Plain -> "Plain text, not synced"
         is Lyrics.Synced -> {
             val n = l.lines.size
-            if (l.lines.any { it.wordSynced }) com.opentune.i18n.Tr.f("Word by word · {0} lines", n) else com.opentune.i18n.Tr.f("Line by line · {0} lines", n)
+            if (l.lines.any { it.wordSynced }) "Word by word · $n lines" else "Line by line · $n lines"
         }
     }
     // Why the automatic choice passes it over, so picking it is an informed choice.
     val problem = LyricsRepository.problemWith(l, durationMs) ?: return kind
-    return com.opentune.i18n.Tr.f("{0} · Not used: {1}", kind, problem.replaceFirstChar { it.lowercase() })
+    return "$kind · Not used: ${problem.replaceFirstChar { it.lowercase() }}"
 }
 
 @Composable
@@ -103,7 +102,7 @@ private fun SourceRow(title: String, detail: String, picked: Boolean, enabled: B
         }
         when {
             waiting -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            picked -> Icon(ImageVector.vectorResource(AppIcons.Check), "In use", Modifier.size(24.dp))
+            picked -> Icon(Icons.Rounded.Check, "In use", Modifier.size(24.dp))
         }
     }
     HorizontalDivider()

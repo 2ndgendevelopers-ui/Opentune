@@ -7,6 +7,7 @@ import com.opentune.data.together.Together.ChatLine
 import com.opentune.data.together.Together.Control
 import com.opentune.data.together.Together.Phase
 import com.opentune.data.together.Together.Room
+import com.opentune.playback.PlayerConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,6 +52,34 @@ internal interface RoomPlayer {
     fun skipPrevious()
 }
 
+/** The app's player, as a room sees it. */
+internal class ConnectionPlayer(private val c: PlayerConnection) : RoomPlayer {
+    override val connected get() = c.connected
+    override val currentSong get() = c.currentSong
+    override val queue get() = c.queue
+    override val upNext get() = c.upNext
+    override val currentIndex get() = c.currentIndex
+    override val playWhenReady get() = c.playWhenReady
+    override val isBuffering get() = c.isBuffering
+    override val seeks get() = c.seeks
+    override fun currentPositionMs() = c.currentPositionMs()
+    override fun setRate(rate: Float) = c.setSyncRate(rate)
+    override fun play() = c.play()
+    override fun pause() = c.pause()
+    override fun seekTo(positionMs: Long) = c.seekTo(positionMs)
+    override fun seekToItem(index: Int, positionMs: Long) = c.seekToItem(index, positionMs)
+    override fun playAll(songs: List<Song>, startIndex: Int, shuffle: Boolean, source: String?, startPositionMs: Long) =
+        // The room's queue, not a list of the listener's own: smart shuffle stays out of it.
+        c.playAll(songs, startIndex, shuffle, source, startPositionMs, fromList = false)
+    override fun replaceUpcoming(songs: List<Song>) = c.replaceUpcoming(songs)
+    override fun addToQueue(song: Song) = c.addToQueue(song)
+    override fun playNow(song: Song) {
+        c.playNext(song)
+        c.skipNext()
+    }
+    override fun skipNext() = c.skipNext()
+    override fun skipPrevious() = c.skipPrevious()
+}
 
 /** Where a room's events go and come from; the relays in the app. */
 internal interface RoomTransport {
@@ -59,8 +88,6 @@ internal interface RoomTransport {
     fun start()
     fun publish(event: NostrEvent): Boolean
     fun close()
-    /** Reconnects now to the relays it's waiting to try again. */
-    fun wake() {}
 }
 
 /** Where a room's voice clips go to be heard as they arrive. */
@@ -264,7 +291,7 @@ internal class RoomSession(
                 if (gone.isNotEmpty()) {
                     gone.forEach { (id, m) -> members.remove(id); dropped[id] = m.name }
                     while (dropped.size > 50) dropped.remove(dropped.keys.first())
-                    gone.values.forEach { addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} left", it.name), system = true)) }
+                    gone.values.forEach { addChat(ChatLine("", "${it.name} left", system = true)) }
                     update { it.copy(members = memberList()) }
                 }
             }
@@ -284,7 +311,7 @@ internal class RoomSession(
         requests.remove(id)
         members[id] = Member0(name, now)
         admit(id)
-        addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} joined", name), system = true))
+        addChat(ChatLine("", "$name joined", system = true))
         update { it.copy(members = memberList(), requests = requestList()) }
         sendState()
     }
@@ -295,7 +322,7 @@ internal class RoomSession(
         requests.remove(id)
         members[id] = Member0(name, now)
         admit(id)
-        addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} is back", name), system = true))
+        addChat(ChatLine("", "$name is back", system = true))
         update { it.copy(members = memberList(), requests = requestList()) }
         sendState()
     }
@@ -324,7 +351,7 @@ internal class RoomSession(
         epoch++
         send(Msg.Deny(id, removed = true, host = myName))
         members.keys.forEach(::admit)
-        addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} was removed", m.name), system = true))
+        addChat(ChatLine("", "${m.name} was removed", system = true))
         update { it.copy(members = memberList()) }
         sendState()
     }
@@ -385,7 +412,7 @@ internal class RoomSession(
                         if (known == null) {
                             requests[from] = Member0(name, now)
                             update { it.copy(requests = requestList()) }
-                            notice(com.opentune.i18n.Tr.f("{0} wants to join", name))
+                            notice("$name wants to join")
                         } else known.lastSeen = now
                         send(Msg.Pending(from, myName))
                     }
@@ -394,7 +421,7 @@ internal class RoomSession(
             is Msg.Here -> members[from]?.lastSeen = now
             // A goodbye is signed by whoever leaves, so it can't be faked for someone else.
             Msg.Bye -> if (requests.remove(from) != null) update { it.copy(requests = requestList()) } else members.remove(from)?.let { m ->
-                addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} left", m.name), system = true))
+                addChat(ChatLine("", "${m.name} left", system = true))
                 update { it.copy(members = memberList()) }
                 sendState()
             }
@@ -406,7 +433,7 @@ internal class RoomSession(
                     val t = msg.track ?: return
                     t.station?.let(Radio::played)
                     p.addToQueue(t.toSong())
-                    addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} added {1}", who, t.title), system = true))
+                    addChat(ChatLine("", "$who added ${t.title}", system = true))
                     return
                 }
                 if (msg.action == "now") {
@@ -414,7 +441,7 @@ internal class RoomSession(
                     val t = msg.track ?: return
                     t.station?.let(Radio::played)
                     p.playNow(t.toSong())
-                    addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} played {1}", who, t.title), system = true))
+                    addChat(ChatLine("", "$who played ${t.title}", system = true))
                     return
                 }
                 if (!open) return
@@ -504,7 +531,7 @@ internal class RoomSession(
             }
             is Msg.Deny -> if (msg.to == me && (hostKey == null || from == hostKey)) {
                 val host = msg.host.ifBlank { state.value?.hostName ?: "The host" }
-                update { it.copy(phase = Phase.Ended, endedReason = if (msg.removed) com.opentune.i18n.Tr.f("{0} removed you from the room", host) else com.opentune.i18n.Tr.f("{0} didn't let you in", host)) }
+                update { it.copy(phase = Phase.Ended, endedReason = if (msg.removed) "$host removed you from the room" else "$host didn't let you in") }
                 stop(saying = false)
             }
             is Msg.State -> {
@@ -521,17 +548,17 @@ internal class RoomSession(
                         track = msg.track, hostPrivate = msg.private,
                     )
                 }
-                if (first) addChat(ChatLine("", com.opentune.i18n.Tr.f("You joined {0}'s room", msg.host), system = true))
+                if (first) addChat(ChatLine("", "You joined ${msg.host}'s room", system = true))
                 else if (before != null) {
                     // Comings and goings, from the host's list of who's in.
-                    msg.members.filter { it.id !in before && it.id != me }.forEach { addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} joined", it.name), system = true)) }
+                    msg.members.filter { it.id !in before && it.id != me }.forEach { addChat(ChatLine("", "${it.name} joined", system = true)) }
                     val now2 = msg.members.map { it.id }.toSet()
-                    state.value?.members?.filter { it.id in before && it.id !in now2 && it.id != me }?.forEach { addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} left", it.name), system = true)) }
+                    state.value?.members?.filter { it.id in before && it.id !in now2 && it.id != me }?.forEach { addChat(ChatLine("", "${it.name} left", system = true)) }
                 }
                 follow(msg, fresh = true)
             }
             Msg.End -> if (from == hostKey) {
-                update { it.copy(phase = Phase.Ended, endedReason = com.opentune.i18n.Tr.f("{0} ended the room", it.hostName ?: com.opentune.i18n.Tr.t("The host"))) }
+                update { it.copy(phase = Phase.Ended, endedReason = "${it.hostName ?: "The host"} ended the room") }
                 stop(saying = false)
             }
             is Msg.Pong -> if (from == hostKey && msg.to == me) {
@@ -661,7 +688,7 @@ internal class RoomSession(
                     last?.let { follow(it, fresh = true) }
                 }
             }
-            else -> notice(com.opentune.i18n.Tr.f("Only {0} can change the song", r.hostName ?: com.opentune.i18n.Tr.t("the host")))
+            else -> notice("Only ${r.hostName ?: "the host"} can change the song")
         }
         return true
     }
@@ -686,15 +713,15 @@ internal class RoomSession(
         when {
             now && r.open -> {
                 send(Msg.Ask("now", track = t))
-                notice(com.opentune.i18n.Tr.f("Playing \"{0}\" for everyone", song.title))
+                notice("Playing \"${song.title}\" for everyone")
             }
             now -> {
                 send(Msg.Ask("add", track = t))
-                notice(com.opentune.i18n.Tr.f("Added \"{0}\" to the queue. {1} hasn't let guests control playback", song.title, r.hostName ?: com.opentune.i18n.Tr.t("The host")))
+                notice("Added \"${song.title}\" to the queue. ${r.hostName ?: "The host"} hasn't let guests control playback")
             }
             else -> {
                 send(Msg.Ask("add", track = t))
-                notice(com.opentune.i18n.Tr.f("Sent \"{0}\" to the room", song.title))
+                notice("Sent \"${song.title}\" to the room")
             }
         }
         return true
